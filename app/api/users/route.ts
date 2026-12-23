@@ -1,14 +1,17 @@
 import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth-config"
 import { prisma } from "@/lib/prisma"
-import bcrypt from "bcryptjs"
+import { hashPassword, passwordProblem } from "@/lib/security/password"
 import { requireRole } from "@/lib/authorization"
+import { normalizeKenyanPhone } from "@/lib/sms/phoneUtils"
 import { checkSchoolCapacity } from "@/lib/platform/subscriptions"
 
 const safeUserSelect = {
   id: true,
   email: true,
   name: true,
+  phone: true,
+  isActive: true,
   role: true,
   schoolId: true,
   createdAt: true,
@@ -29,10 +32,17 @@ export async function POST(request: NextRequest) {
     if (!access.ok) return access.response
 
     const body = await request.json()
-    const { email, password, name, role, schoolId: requestSchoolId, classIds = [], studentIds = [] } = body
+    const { email, password, name, phone, role, schoolId: requestSchoolId, classIds = [], studentIds = [] } = body
     if (!email || !password || !name || !["TEACHER", "PARENT", "STUDENT"].includes(role)) {
       return NextResponse.json({ error: "Email, name, password, and a valid role are required" }, { status: 400 })
     }
+
+    const normalizedEmail = String(email).trim().toLowerCase()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return NextResponse.json({ error: "Enter a valid email address" }, { status: 400 })
+    const weakPassword = passwordProblem(password, { email: normalizedEmail })
+    if (weakPassword) return NextResponse.json({ error: `Temporary password: ${weakPassword}` }, { status: 400 })
+    const normalizedPhone = phone ? normalizeKenyanPhone(String(phone)) : null
+    if (phone && !normalizedPhone) return NextResponse.json({ error: "Enter a valid phone number, for example 0712345678" }, { status: 400 })
 
     const schoolId = access.role === "SCHOOL_ADMIN" ? access.user.schoolId : requestSchoolId
     if (!schoolId) return NextResponse.json({ error: "School ID is required" }, { status: 400 })
@@ -56,7 +66,7 @@ export async function POST(request: NextRequest) {
             select: { id: true },
           })
         : [],
-      prisma.user.findUnique({ where: { email: String(email).trim().toLowerCase() }, select: { id: true } }),
+      prisma.user.findUnique({ where: { email: normalizedEmail }, select: { id: true } }),
     ])
     if (existingUser) return NextResponse.json({ error: "Email already exists" }, { status: 409 })
     if (role === "TEACHER" && classes.length !== classIds.length) return NextResponse.json({ error: "One or more classes are outside the selected school" }, { status: 400 })
@@ -65,8 +75,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Select exactly one unlinked student from this school" }, { status: 400 })
     }
 
+    const passwordHash = await hashPassword(password)
     const user = await prisma.$transaction(async (tx) => {
-      const created = await tx.user.create({ data: { email: String(email).trim().toLowerCase(), password: await bcrypt.hash(password, 10), name: String(name).trim(), role, schoolId, mustChangePassword: true }, select: { id: true, email: true, name: true, role: true } })
+      const created = await tx.user.create({ data: { email: normalizedEmail, phone: normalizedPhone, password: passwordHash, name: String(name).trim(), role, schoolId, mustChangePassword: true }, select: { id: true, email: true, name: true, role: true } })
       if (role === "TEACHER" && classIds.length) await tx.teacherClass.createMany({ data: classIds.map((classId: string) => ({ teacherId: created.id, classId })) })
       if (role === "PARENT" && studentIds.length) await tx.parentStudent.createMany({ data: studentIds.map((studentId: string) => ({ parentId: created.id, studentId })) })
       if (role === "STUDENT") {

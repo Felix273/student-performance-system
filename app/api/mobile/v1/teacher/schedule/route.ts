@@ -1,52 +1,36 @@
-import { NextRequest, NextResponse } from "next/server"
+import { NextRequest } from "next/server"
+import type { TimetableDay } from "@prisma/client"
+import { localToday } from "@/lib/dates"
 import { prisma } from "@/lib/prisma"
-import { verifyMobileAuth } from "@/lib/security/mobileAuth"
+import { authenticateMobile, mobileJson, mobileOptions } from "@/lib/security/mobileAuth"
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization, Accept",
-}
+export const OPTIONS = mobileOptions
 
-export async function OPTIONS() {
-  return new NextResponse(null, {
-    status: 204,
-    headers: corsHeaders,
-  })
-}
-
-type TimetableDay = "MONDAY" | "TUESDAY" | "WEDNESDAY" | "THURSDAY" | "FRIDAY" | "SATURDAY"
-
-function getCurrentDayOfWeek(): TimetableDay {
-  const dayIndex = new Date().getDay()
-  const map: Record<number, TimetableDay> = {
-    1: "MONDAY",
-    2: "TUESDAY",
-    3: "WEDNESDAY",
-    4: "THURSDAY",
-    5: "FRIDAY",
-    6: "SATURDAY",
-  }
-  return map[dayIndex] || "THURSDAY"
-}
+const DAYS = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"] as const
+const isTimetableDay = (value: string): value is TimetableDay => value !== "SUNDAY" && (DAYS as readonly string[]).includes(value)
 
 export async function GET(request: NextRequest) {
-  const authCheck = verifyMobileAuth(request)
+  const authCheck = await authenticateMobile(request, ["TEACHER", "SCHOOL_ADMIN"])
   if (!authCheck.ok) return authCheck.response
 
-  const { userId, role, schoolId } = authCheck.payload
-  if (role !== "TEACHER" && role !== "SCHOOL_ADMIN") {
-    return NextResponse.json({ error: "Teacher access required" }, { status: 403, headers: corsHeaders })
-  }
+  const { userId, schoolId } = authCheck
 
   const searchParams = request.nextUrl.searchParams
-  const day = (searchParams.get("day")?.toUpperCase() as TimetableDay) || getCurrentDayOfWeek()
+  const requestedDay = searchParams.get("day")?.toUpperCase()
+  if (requestedDay && !isTimetableDay(requestedDay)) return mobileJson({ error: "Choose a day from Monday to Saturday" }, 400)
 
   try {
+    const [school, currentYear] = await Promise.all([
+      prisma.school.findUnique({ where: { id: schoolId }, select: { timezone: true } }),
+      prisma.academicYear.findFirst({ where: { schoolId, isCurrent: true }, select: { id: true } }),
+    ])
+    const today = DAYS[localToday(school?.timezone).getUTCDay()]
+    const day: TimetableDay = requestedDay && isTimetableDay(requestedDay) ? requestedDay : isTimetableDay(today) ? today : "MONDAY"
     const lessons = await prisma.timetableEntry.findMany({
       where: {
-        schoolId: schoolId || undefined,
+        schoolId,
         teacherId: userId,
+        ...(currentYear ? { academicYearId: currentYear.id } : {}),
         day,
       },
       include: {
@@ -60,7 +44,7 @@ export async function GET(request: NextRequest) {
       orderBy: { startTime: "asc" },
     })
 
-    return NextResponse.json(
+    return mobileJson(
       {
         day,
         lessons: lessons.map((l) => ({
@@ -83,11 +67,10 @@ export async function GET(request: NextRequest) {
           },
           sessionState: l.sessions[0]?.state || "OPEN",
         })),
-      },
-      { headers: corsHeaders }
+      }
     )
   } catch (error) {
     console.error("Mobile teacher schedule error:", error)
-    return NextResponse.json({ error: "Unable to load schedule" }, { status: 500, headers: corsHeaders })
+    return mobileJson({ error: "Unable to load schedule" }, 500)
   }
 }

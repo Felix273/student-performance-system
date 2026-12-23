@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth-config"
 import { prisma } from "@/lib/prisma"
+import { roundMoney } from "@/lib/fees/statement"
 import { requireRole } from "@/lib/authorization"
 
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -21,7 +22,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     if (!classData) return NextResponse.json({ error: "Class not found in school" }, { status: 404 })
     const parsedDueDate = new Date(dueDate)
     if (Number.isNaN(parsedDueDate.getTime())) return NextResponse.json({ error: "Invalid due date" }, { status: 400 })
-    const totalAmount = values.reduce((sum, value) => sum + Number(value), 0) + applicableFees.reduce((sum, item) => sum + item.amount, 0)
+    const totalAmount = roundMoney(values.reduce((sum, value) => sum + Number(value), 0) + applicableFees.reduce((sum, item) => sum + item.amount, 0))
     const duplicate = await prisma.feeStructure.findFirst({ where: { schoolId, classId, term, academicYear, NOT: { id } }, select: { id: true } })
     if (duplicate) return NextResponse.json({ error: "Another fee structure already exists for this class, term and academic year" }, { status: 409 })
     const feeStructure = await prisma.$transaction(async (transaction) => {

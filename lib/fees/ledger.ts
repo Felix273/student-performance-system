@@ -1,0 +1,42 @@
+import type { Prisma } from "@prisma/client"
+import { prisma } from "@/lib/prisma"
+import { buildFeeStatement, type FeeStatement } from "@/lib/fees/statement"
+
+const structureSelect = { id: true, classId: true, term: true, academicYear: true, totalAmount: true, dueDate: true } as const
+
+/** Fee statements for any set of a single school's learners, in a fixed number of queries. */
+export async function loadFeeStatements(schoolId: string, where: Prisma.StudentWhereInput = {}, now = new Date()) {
+  const [students, structures, currentYear] = await Promise.all([
+    prisma.student.findMany({
+      where: { AND: [where, { schoolId }] },
+      select: {
+        id: true,
+        classId: true,
+        feePayments: { where: { status: "COMPLETED" }, select: { feeStructureId: true, amountPaid: true, status: true } },
+      },
+    }),
+    prisma.feeStructure.findMany({ where: { schoolId }, select: structureSelect }),
+    prisma.academicYear.findFirst({ where: { schoolId, isCurrent: true }, select: { name: true } }),
+  ])
+  return new Map<string, FeeStatement>(
+    students.map((student) => [
+      student.id,
+      buildFeeStatement({ classId: student.classId, structures, payments: student.feePayments, currentYear: currentYear?.name, now }),
+    ]),
+  )
+}
+
+export type FeeTotals = { charged: number; paid: number; balance: number; overdue: number; owing: number; learners: number }
+
+export function totalStatements(statements: Iterable<FeeStatement>): FeeTotals {
+  const totals: FeeTotals = { charged: 0, paid: 0, balance: 0, overdue: 0, owing: 0, learners: 0 }
+  for (const statement of statements) {
+    totals.learners++
+    totals.charged += statement.charged
+    totals.paid += statement.paid
+    totals.balance += statement.balance
+    totals.overdue += statement.overdue
+    if (statement.balance > 0) totals.owing++
+  }
+  return totals
+}

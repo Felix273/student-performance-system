@@ -1,17 +1,9 @@
-import { sendSms } from "@/lib/sms/smsService"
 import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth-config"
 import { prisma } from "@/lib/prisma"
 import { canAccessClass } from "@/lib/authorization"
-
-const STATUSES = ["PRESENT", "ABSENT", "LATE", "EXCUSED"] as const
-
-function dateOnly(value: string) {
-  const match = /^\d{4}-\d{2}-\d{2}$/.test(value)
-  if (!match) return null
-  const date = new Date(`${value}T00:00:00.000Z`)
-  return Number.isNaN(date.getTime()) ? null : date
-}
+import { type AttendanceMark, isAttendanceStatus, saveAttendance } from "@/lib/attendance"
+import { dateOnly } from "@/lib/dates"
 
 export async function POST(request: NextRequest) {
   try {
@@ -22,53 +14,17 @@ export async function POST(request: NextRequest) {
     const access = await canAccessClass(session, classId)
     if (!access.ok || !["SCHOOL_ADMIN", "TEACHER"].includes(access.role)) return access.ok ? NextResponse.json({ error: "Forbidden" }, { status: 403 }) : access.response
     const actorId = access.user.id!
-    const students = await prisma.student.findMany({
-      where: { classId, schoolId: access.classData.schoolId },
-      select: {
-        id: true,
-        name: true,
-        admissionNo: true,
-        parentPhone: true,
-        school: { select: { name: true, contactPhone: true } },
-        parents: { select: { parent: { select: { phone: true } } } },
-      },
-    })
-    const validStudentIds = new Set(students.map((student) => student.id))
-    const results = { created: 0, updated: 0, failed: [] as string[] }
-
+    const roster = await prisma.student.findMany({ where: { classId, schoolId: access.classData.schoolId }, select: { id: true } })
+    const enrolled = new Set(roster.map((student) => student.id))
+    const failed: string[] = []
+    const marks: AttendanceMark[] = []
     for (const record of records) {
-      const date = dateOnly(String(record.date || ""))
-      if (!validStudentIds.has(record.studentId)) { results.failed.push(`${record.studentId || "Unknown"}: student is not in this class`); continue }
-      if (!date || !(STATUSES as readonly string[]).includes(record.status)) { results.failed.push(`${record.studentId}: invalid date or status`); continue }
-      try {
-        const existing = await prisma.attendance.findUnique({ where: { studentId_date: { studentId: record.studentId, date } }, select: { id: true } })
-        await prisma.attendance.upsert({
-          where: { studentId_date: { studentId: record.studentId, date } },
-          update: { status: record.status, remarks: record.remarks ? String(record.remarks).slice(0, 500) : null, createdBy: actorId },
-          create: { studentId: record.studentId, date, status: record.status, remarks: record.remarks ? String(record.remarks).slice(0, 500) : null, createdBy: actorId },
-        })
-        if (existing) results.updated++
-        else results.created++
-      } catch { results.failed.push(`${record.studentId}: unable to save record`) }
+      const date = dateOnly(record?.date)
+      if (!enrolled.has(record?.studentId)) { failed.push(`${record?.studentId || "Unknown"}: student is not in this class`); continue }
+      if (!date || !isAttendanceStatus(record.status)) { failed.push(`${record.studentId}: invalid date or status`); continue }
+      marks.push({ studentId: record.studentId, date, status: record.status, remarks: record.remarks ? String(record.remarks).slice(0, 500) : null })
     }
-    
-    // Send automated absence alerts to parents of absent learners
-    const absentRecords = records.filter((r: any) => r.status === "ABSENT")
-    for (const record of absentRecords) {
-      const student = students.find((s) => s.id === record.studentId)
-      const phone = student?.parentPhone || student?.parents[0]?.parent?.phone
-      if (phone && student) {
-        const contact = student.school.contactPhone ? ` Contact: ${student.school.contactPhone}.` : ""
-        const smsText = `${student.school.name}: Dear Parent, ${student.name} was marked ABSENT today (${record.date}).${contact} Thank you.`
-        sendSms({
-          to: phone,
-          message: smsText,
-          schoolId: access.classData.schoolId,
-          category: "ATTENDANCE_ALERT",
-          actorId,
-        }).catch((e) => console.error("Attendance SMS error:", e))
-      }
-    }
+    const results = { ...(await saveAttendance({ schoolId: access.classData.schoolId, actorId, marks })), failed }
 
     return NextResponse.json({ message: results.failed.length ? "Attendance saved with errors" : "Attendance saved successfully", ...results }, { status: results.failed.length ? 207 : 200 })
   } catch (error) {

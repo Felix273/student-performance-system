@@ -34,6 +34,10 @@ export type PlatformAuditAction =
   | "school.data_request_created"
   | "school.data_request_reviewed"
   | "school.data_exported"
+  | "student.deleted"
+  | "students.moved"
+  | "assessment.deleted"
+  | "fee_payment.voided"
 
 type Actor = { id?: string | null; email?: string | null }
 
