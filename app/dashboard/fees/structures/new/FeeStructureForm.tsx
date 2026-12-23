@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
+import { useRefresh } from "@/lib/hooks/useRefresh"
 import Link from "next/link"
 
 interface School {
@@ -26,7 +26,7 @@ interface Props {
 }
 
 export default function FeeStructureForm({ schools, classes, userRole, userSchoolId }: Props) {
-  const router = useRouter()
+  const { navigate } = useRefresh()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
 
@@ -93,8 +93,7 @@ export default function FeeStructureForm({ schools, classes, userRole, userSchoo
         throw new Error(result.error || "Failed to create fee structure")
       }
 
-      router.push("/dashboard/fees/structures")
-      router.refresh()
+      navigate("/dashboard/fees/structures")
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create fee structure")
       setLoading(false)

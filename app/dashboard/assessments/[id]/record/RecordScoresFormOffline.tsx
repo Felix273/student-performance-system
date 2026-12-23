@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
+import { useRefresh } from "@/lib/hooks/useRefresh"
 import { offlineStorage } from "@/lib/offline/storage"
 import { syncManager } from "@/lib/offline/syncManager"
 
@@ -31,6 +32,7 @@ interface Props {
 
 export default function RecordScoresFormOffline({ assessment, students, existingResults }: Props) {
   const router = useRouter()
+  const { navigate } = useRefresh()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
   const [success, setSuccess] = useState("")
@@ -143,8 +145,7 @@ export default function RecordScoresFormOffline({ assessment, students, existing
       }
       
       setTimeout(() => {
-        router.push("/dashboard/assessments")
-        router.refresh()
+        navigate("/dashboard/assessments")
       }, 2000)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to record scores")

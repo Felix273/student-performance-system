@@ -1,7 +1,6 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
 import { useRefresh } from "@/lib/hooks/useRefresh"
 import { gradeLabel } from "@/lib/grade"
 
@@ -14,8 +13,7 @@ const field = "mt-1.5 min-h-11 w-full rounded-xl border border-[#c7cad5] bg-whit
 const label = "block text-xs font-semibold text-[#4f5664]"
 
 export default function EditLearner({ student, classes }: Props) {
-  const router = useRouter()
-  const { refresh } = useRefresh()
+  const { refresh, navigate } = useRefresh()
   const initial = { name: student.name, admissionNo: student.admissionNo, parentPhone: student.parentPhone ?? "", classId: student.classId }
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState(initial)
@@ -34,7 +32,7 @@ export default function EditLearner({ student, classes }: Props) {
       })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(data.error || "The change could not be saved")
-      if (method === "DELETE") return router.push("/dashboard/students")
+      if (method === "DELETE") return navigate("/dashboard/students")
       setMessage("Learner record updated.")
       setOpen(false)
       refresh()

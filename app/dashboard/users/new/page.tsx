@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
+import { useRefresh } from "@/lib/hooks/useRefresh"
 import { generateTemporaryPassword } from "@/lib/security/temporaryPassword"
 
 interface School {
@@ -27,6 +28,7 @@ interface Student {
 
 export default function NewUserPage() {
   const router = useRouter()
+  const { navigate } = useRefresh()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
   const [schools, setSchools] = useState<School[]>([])
@@ -164,8 +166,7 @@ export default function NewUserPage() {
         throw new Error(data.error || "Failed to create user")
       }
 
-      router.push("/dashboard/users")
-      router.refresh()
+      navigate("/dashboard/users")
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to create user")
     } finally {

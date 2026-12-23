@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
+import { useRefresh } from "@/lib/hooks/useRefresh"
 import { gradeLabel } from "@/lib/grade"
 
 interface Class {
@@ -15,6 +16,7 @@ const labelClass = "mb-1.5 block text-xs font-semibold text-[#4f5664]"
 
 export default function NewStudentPage() {
   const router = useRouter()
+  const { navigate } = useRefresh()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
   const [classes, setClasses] = useState<Class[]>([])
@@ -116,8 +118,7 @@ export default function NewStudentPage() {
         throw new Error(data.error || "Failed to create student")
       }
 
-      router.push("/dashboard/students")
-      router.refresh()
+      navigate("/dashboard/students")
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create student")
     } finally {
