@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth-config"
 import { prisma } from "@/lib/prisma"
 import { canEditAssessment } from "@/lib/authorization"
+import { parseScore } from "@/lib/scores"
 
 export async function POST(request: NextRequest) {
   try {
@@ -20,13 +21,18 @@ export async function POST(request: NextRequest) {
     const byAdmission = new Map(students.map((student) => [student.admissionNo, student]))
     const failed: string[] = []
     const valid: { studentId: string; score: number }[] = []
+    const seen = new Set<string>()
     for (const item of scores) {
       const admissionNo = String(item.admissionNo || "").trim()
       const student = byAdmission.get(admissionNo)
-      const score = Number(item.score)
+      const score = parseScore(item.score)
       if (!student) failed.push(`${admissionNo || "Unknown"}: student is not in this assessment class`)
-      else if (!Number.isFinite(score) || score < 0 || score > assessment.maxScore) failed.push(`${admissionNo}: score must be between 0 and ${assessment.maxScore}`)
-      else valid.push({ studentId: student.id, score })
+      else if (seen.has(student.id)) failed.push(`${admissionNo}: listed more than once, only the first valid row was used`)
+      else if (score === null || score < 0 || score > assessment.maxScore) failed.push(`${admissionNo}: score must be between 0 and ${assessment.maxScore}`)
+      else {
+        seen.add(student.id)
+        valid.push({ studentId: student.id, score })
+      }
     }
 
     if (valid.length) {

@@ -27,6 +27,9 @@ test("day-to-day school operations stay correct and inside one school", { skip }
   const move = load("app/api/students/move/route.ts")
   const schoolClass = load("app/api/classes/[id]/route.ts")
   const assessment = load("app/api/assessments/[id]/route.ts")
+  const results = load("app/api/assessments/[id]/results/route.ts")
+  const bulkScores = load("app/api/assessments/bulk-scores/route.ts")
+  const academicYears = load("app/api/settings/academic-years/route.ts")
   const { loadFeeStatements } = load("lib/fees/ledger.ts")
   const { localDateString } = load("lib/dates.ts")
 
@@ -186,6 +189,58 @@ test("day-to-day school operations stay correct and inside one school", { skip }
       assert.equal(await edit(b.quiz.id, 20), 404)
       assert.equal((await assessment.DELETE(request("/x"), withId(a.quiz.id))).status, 409)
     })
+
+    await t.test("a blank score is never saved as zero, whichever way it arrives", async () => {
+      const learner = await prisma.student.create({ data: { name: "Baraka", admissionNo: "003", classId: a.classA.id, schoolId: a.school.id } })
+      const quiz = await prisma.assessment.create({ data: { title: "Blanks", type: "QUIZ", maxScore: 10, classId: a.classA.id, subjectId: a.subject.id, schoolId: a.school.id, date: new Date("2026-02-01") } })
+      const saved = async () => (await prisma.assessmentResult.findUnique({ where: { studentId_assessmentId: { studentId: learner.id, assessmentId: quiz.id } } }))?.score
+      const enter = async (score) => (await results.POST(request("/x", { body: { results: [{ studentId: learner.id, score }] } }), withId(quiz.id))).status
+      const upload = async (...rows) => read(await bulkScores.POST(request("/x", { body: { assessmentId: quiz.id, scores: rows.map((score) => ({ admissionNo: "003", score })) } })))
+      signIn(a.teacher)
+      assert.equal(await enter(7), 200)
+      for (const blank of ["", " ", null, undefined, false, []]) {
+        assert.equal(await enter(blank), 400)
+        const { status, body } = await upload(blank)
+        assert.deepEqual([status, body.processed, body.failed.length], [207, 0, 1])
+        assert.equal(await saved(), 7)
+      }
+      const repeated = await upload(5, 6)
+      assert.deepEqual([repeated.status, repeated.body.processed, await saved()], [207, 1, 5], "a learner listed twice is reported, not silently overwritten")
+      assert.equal(await enter(0), 200)
+      assert.equal(await saved(), 0, "a real zero is still a score")
+      assert.equal((await upload("8.5")).status, 200)
+      assert.equal(await saved(), 8.5)
+    })
+
+    await t.test("academic years: only the school's own terms change, and a failed save changes nothing", async () => {
+      const calendar = (schoolId, name, isCurrent) => prisma.academicYear.create({ data: { schoolId, name, isCurrent, startsOn: new Date("2026-01-05"), endsOn: new Date("2026-11-20"), periods: { create: { name: "Term 1", code: "TERM_1", sequence: 1, startsOn: new Date("2026-01-05"), endsOn: new Date("2026-04-03") } } }, include: { periods: true } })
+      const current = await calendar(a.school.id, "2026", true)
+      const next = await calendar(a.school.id, "2027", false)
+      const foreign = await calendar(b.school.id, "2026", true)
+      const currentYear = async () => (await prisma.academicYear.findMany({ where: { schoolId: a.school.id, isCurrent: true } })).map((year) => year.name)
+      const term = (id) => prisma.academicPeriod.findUnique({ where: { id }, select: { name: true, startsOn: true, endsOn: true } })
+      const save = async (body) => (await academicYears.PATCH(request("/x", { body }))).status
+      const rename = (year) => [{ id: year.periods[0].id, name: "Changed", startsOn: "2026-05-01", endsOn: "2026-08-01" }]
+      signIn(a.admin)
+
+      const before = await term(foreign.periods[0].id)
+      assert.equal(await save({ id: next.id, isCurrent: true, periods: rename(foreign) }), 400)
+      assert.deepEqual(await term(foreign.periods[0].id), before, "another school's term is untouched")
+      assert.equal(await save({ id: next.id, periods: rename(current) }), 400, "nor can a term be edited through a different year")
+      assert.equal(await save({ id: foreign.id, isCurrent: true }), 404)
+      assert.equal(await save({ id: next.id, name: "2026", isCurrent: true }), 409)
+      assert.deepEqual(await currentYear(), ["2026"], "a refused save leaves the current year in place")
+
+      assert.equal(await save({ id: next.id, isCurrent: true, periods: rename(next) }), 200)
+      assert.equal((await term(next.periods[0].id)).name, "Changed")
+      assert.deepEqual(await currentYear(), ["2027"])
+
+      const add = async (name, isCurrent) => (await academicYears.POST(request("/x", { body: { name, isCurrent, startsOn: "2028-01-05", endsOn: "2028-11-20" } }))).status
+      assert.equal(await add("2028", false), 201)
+      assert.deepEqual(await currentYear(), ["2027"])
+      assert.equal(await add("2029", true), 201)
+      assert.deepEqual(await currentYear(), ["2029"])
+    })
   } finally {
     const inSchools = { schoolId: { in: schoolIds } }
     await prisma.platformAuditEvent.deleteMany({ where: inSchools }).catch(() => {})
@@ -198,6 +253,7 @@ test("day-to-day school operations stay correct and inside one school", { skip }
     await prisma.parentStudent.deleteMany({ where: { student: inSchools } })
     await prisma.teacherClass.deleteMany({ where: { class: inSchools } })
     await prisma.student.deleteMany({ where: inSchools })
+    await prisma.academicYear.deleteMany({ where: inSchools })
     await prisma.class.deleteMany({ where: inSchools })
     await prisma.subject.deleteMany({ where: inSchools })
     await prisma.user.deleteMany({ where: inSchools })

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth-config"
 import { requireRole } from "@/lib/authorization"
 import { prisma } from "@/lib/prisma"
+import { isUniqueViolation } from "@/lib/prismaErrors"
 
 export async function GET() {
   try {
@@ -61,14 +62,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: `Academic year ${name} already exists` }, { status: 409 })
     }
 
-    if (isCurrent) {
-      await prisma.academicYear.updateMany({
-        where: { schoolId, isCurrent: true },
-        data: { isCurrent: false },
-      })
-    }
-
-    const academicYear = await prisma.academicYear.create({
+    const clearCurrent = prisma.academicYear.updateMany({
+      where: { schoolId, isCurrent: true },
+      data: { isCurrent: false },
+    })
+    const createYear = prisma.academicYear.create({
       data: {
         schoolId,
         name: name.trim(),
@@ -105,9 +103,11 @@ export async function POST(request: NextRequest) {
         periods: { orderBy: { sequence: "asc" } },
       },
     })
+    const academicYear = isCurrent ? (await prisma.$transaction([clearCurrent, createYear]))[1] : await createYear
 
     return NextResponse.json({ academicYear }, { status: 201 })
   } catch (error) {
+    if (isUniqueViolation(error)) return NextResponse.json({ error: "This academic year already exists" }, { status: 409 })
     console.error("Academic year create error:", error)
     return NextResponse.json({ error: "Unable to create academic year" }, { status: 500 })
   }
@@ -131,15 +131,14 @@ export async function PATCH(request: NextRequest) {
 
     const year = await prisma.academicYear.findFirst({
       where: { id, schoolId },
+      select: { periods: { select: { id: true } } },
     })
     if (!year) return NextResponse.json({ error: "Academic year not found" }, { status: 404 })
 
-    // If setting as current, clear other current years
-    if (isCurrent === true) {
-      await prisma.academicYear.updateMany({
-        where: { schoolId, isCurrent: true, NOT: { id } },
-        data: { isCurrent: false },
-      })
+    // Term ids come from the browser, so each one must belong to the year being edited.
+    const ownPeriods = new Set(year.periods.map((period) => period.id))
+    if (Array.isArray(periods) && periods.some((period) => period?.id && !ownPeriods.has(period.id))) {
+      return NextResponse.json({ error: "Every term must belong to this academic year" }, { status: 400 })
     }
 
     const updateData: {
@@ -169,6 +168,14 @@ export async function PATCH(request: NextRequest) {
 
     // Run year update and term date updates in a transaction
     const updated = await prisma.$transaction(async (tx) => {
+      // If setting as current, clear other current years
+      if (isCurrent === true) {
+        await tx.academicYear.updateMany({
+          where: { schoolId, isCurrent: true, NOT: { id } },
+          data: { isCurrent: false },
+        })
+      }
+
       await tx.academicYear.update({
         where: { id },
         data: updateData,
@@ -177,7 +184,7 @@ export async function PATCH(request: NextRequest) {
       // Update terms if provided
       if (Array.isArray(periods)) {
         for (const p of periods) {
-          if (!p.id || !p.startsOn || !p.endsOn) continue
+          if (!p?.id || !p.startsOn || !p.endsOn) continue
           const pStart = new Date(p.startsOn)
           const pEnd = new Date(p.endsOn)
           if (isNaN(pStart.getTime()) || isNaN(pEnd.getTime())) continue
@@ -201,6 +208,7 @@ export async function PATCH(request: NextRequest) {
 
     return NextResponse.json({ academicYear: updated })
   } catch (error) {
+    if (isUniqueViolation(error)) return NextResponse.json({ error: "Another academic year already has this name" }, { status: 409 })
     console.error("Academic year update error:", error)
     return NextResponse.json({ error: "Unable to update academic year" }, { status: 500 })
   }

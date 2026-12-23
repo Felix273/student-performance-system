@@ -51,7 +51,7 @@ Open [http://localhost:3000](http://localhost:3000) and sign in at `/login`.
 - **Parent** — their own children's results, attendance, fee statements and receipts, plus a choice of alerts.
 - **Super admin** — schools, billing, support and operators. Requires two-factor sign-in.
 
-Learner support uses fixed rules (absences, low averages, falling results), and shows the reason for each flag. Fee balances cover every plan set for the current academic year, including terms not yet due.
+Learner support uses fixed rules (absences, low averages, falling results), and shows the reason for each flag. Fee balances cover every plan set for the current academic year, including terms not yet due. Unpaid fees from an earlier year are included only for learners who paid something towards that term, because class history is not stored.
 
 ## Quality checks
 

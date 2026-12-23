@@ -33,8 +33,9 @@ export function normalizeKenyanPhone(input?: string | null): string | null {
     return `+${clean}`
   }
 
-  // Already international format with other country codes (e.g. diaspora parents)
-  if (/^\d{10,15}$/.test(clean)) {
+  // Already international format with other country codes (e.g. diaspora parents).
+  // No country code starts with 0, so a mistyped local number is refused, not texted.
+  if (/^[1-9]\d{9,14}$/.test(clean)) {
     return `+${clean}`
   }
 

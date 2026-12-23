@@ -3,10 +3,11 @@
 import { useState, useEffect, useCallback } from "react"
 import Papa from "papaparse"
 import { readSheet } from "read-excel-file/browser"
+import { toScoreRow } from "@/lib/scores"
 
 interface ParsedScore {
   admissionNo: string
-  score: number
+  score: number | null
 }
 
 interface Assessment {
@@ -99,10 +100,7 @@ export default function AssessmentBulkUpload({ schoolId, onUploadComplete }: Pro
           skipEmptyLines: true,
           complete: (results) => {
             try {
-              const scores = (results.data as Record<string, unknown>[]).map((row) => ({
-                admissionNo: String(row.admissionNo || row['Admission No'] || row.admission_no || ""),
-                score: parseFloat(String(row.score || row.Score || row.SCORE || "0"))
-              }))
+              const scores = (results.data as Record<string, unknown>[]).map(toScoreRow)
               resolve(scores)
             } catch {
               reject(new Error("Invalid CSV format"))
@@ -116,10 +114,7 @@ export default function AssessmentBulkUpload({ schoolId, onUploadComplete }: Pro
         readSheet(file).then((rows) => {
           const headers = (rows[0] || []).map((header) => String(header || "").trim())
           const jsonData = rows.slice(1).map((row) => Object.fromEntries(headers.map((header, index) => [header, row[index]])))
-          const scores = jsonData.map((row) => ({
-            admissionNo: String(row.admissionNo || row['Admission No'] || row.admission_no || ""),
-            score: parseFloat(String(row.score || row.Score || row.SCORE || "0"))
-          }))
+          const scores = jsonData.map(toScoreRow)
           resolve(scores)
         }).catch(() => reject(new Error("Failed to parse XLSX file")))
       } else {
@@ -145,8 +140,8 @@ export default function AssessmentBulkUpload({ schoolId, onUploadComplete }: Pro
       const errors: string[] = []
       scores.forEach((score, index) => {
         if (!score.admissionNo) errors.push(`Row ${index + 1}: Missing admission number`)
-        if (isNaN(score.score)) errors.push(`Row ${index + 1}: Invalid score`)
-        if (score.score < 0 || score.score > assessment.maxScore) {
+        if (score.score === null) errors.push(`Row ${index + 1}: Score is blank or not a number. Remove the row if the learner has no score.`)
+        else if (score.score < 0 || score.score > assessment.maxScore) {
           errors.push(`Row ${index + 1}: Score must be between 0 and ${assessment.maxScore}`)
         }
       })
@@ -172,14 +167,14 @@ export default function AssessmentBulkUpload({ schoolId, onUploadComplete }: Pro
         throw new Error(result.error || "Upload failed")
       }
 
-      setSuccess(`✓ Successfully imported ${result.created} score(s)!`)
+      if (result.failed?.length) setError(`${result.failed.length} row(s) were not imported:\n${result.failed.slice(0, 10).join("\n")}${result.failed.length > 10 ? `\n...and ${result.failed.length - 10} more` : ""}`)
+      if (result.processed) setSuccess(`✓ Successfully imported ${result.processed} score(s)!`)
       setFile(null)
       setShowPreview(false)
       setRowCount(0)
       
-      setTimeout(() => {
-        onUploadComplete()
-      }, 2000)
+      // Stay on the page when rows failed, so the reasons can be read.
+      if (!result.failed?.length) setTimeout(onUploadComplete, 2000)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed")
     } finally {
@@ -270,7 +265,7 @@ export default function AssessmentBulkUpload({ schoolId, onUploadComplete }: Pro
               <div className="overflow-x-auto">
                 <table className="min-w-full divide-y divide-[#e8ebee]">
                   <thead className="bg-white"><tr><th className="px-4 py-2.5 text-left text-[10px] font-bold uppercase tracking-wide text-[#8e91a0]">Admission no.</th><th className="px-4 py-2.5 text-left text-[10px] font-bold uppercase tracking-wide text-[#8e91a0]">Score</th></tr></thead>
-                  <tbody className="divide-y divide-[#eef0f3] bg-white">{preview.map((score, idx) => <tr key={`${score.admissionNo}-${idx}`} className="hover:bg-[#fafcfb]"><td className="whitespace-nowrap px-4 py-3 text-sm font-medium text-[#273333]">{score.admissionNo || <span className="text-[#b34b52">Missing</span>}</td><td className="whitespace-nowrap px-4 py-3 text-sm text-[#4f5664]">{Number.isNaN(score.score) ? <span className="text-[#b34b52">Invalid</span> : score.score}</td></tr>)}</tbody>
+                  <tbody className="divide-y divide-[#eef0f3] bg-white">{preview.map((score, idx) => <tr key={`${score.admissionNo}-${idx}`} className="hover:bg-[#fafcfb]"><td className="whitespace-nowrap px-4 py-3 text-sm font-medium text-[#273333]">{score.admissionNo || <span className="text-[#b34b52">Missing</span>}</td><td className="whitespace-nowrap px-4 py-3 text-sm text-[#4f5664]">{score.score === null ? <span className="text-[#b34b52">Invalid</span> : score.score}</td></tr>)}</tbody>
                 </table>
               </div>
             </div>

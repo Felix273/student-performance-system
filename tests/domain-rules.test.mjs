@@ -10,6 +10,7 @@ const { assessSupportNeeds } = load("lib/insights/earlyWarning.ts")
 const { dateOnly, localDateString, pickCurrentPeriod } = load("lib/dates.ts")
 const { normalizeKenyanPhone } = load("lib/sms/phoneUtils.ts")
 const { guardianPhones } = load("lib/sms/recipients.ts")
+const { toScoreRow } = load("lib/scores.ts")
 const { gradeLabel } = load("lib/grade.ts")
 const { toCsv } = load("lib/csv.ts")
 const { generateTemporaryPassword } = load("lib/security/temporaryPassword.ts")
@@ -84,7 +85,15 @@ test("guardian numbers respect opt-outs and inactive accounts", () => {
   const parent = (phone, smsEnabled = true, isActive = true) => ({ parent: { phone, isActive, parentNotificationPreference: { smsEnabled } } })
   assert.equal(normalizeKenyanPhone("0712 345-678"), "+254712345678")
   assert.equal(normalizeKenyanPhone("12345"), null)
+  assert.equal(normalizeKenyanPhone("0812345678"), null, "a mistyped local number is not a foreign one")
+  assert.equal(normalizeKenyanPhone("+44 7911 123456"), "+447911123456")
   assert.deepEqual(guardianPhones({ parentPhone: "0712345678", parents: [parent("+254712345678", false), parent("+254733000000"), parent("+254733000001", true, false)] }), ["+254733000000"])
+})
+
+test("score sheets keep blanks and typing slips apart from a real zero", () => {
+  assert.deepEqual(toScoreRow({ admissionNo: " 001 ", score: "7.5" }), { admissionNo: "001", score: 7.5 })
+  assert.deepEqual(toScoreRow({ "Admission No": 2, Score: 0 }), { admissionNo: "2", score: 0 })
+  for (const score of ["", " ", null, undefined, "absent", "45abc", "4,5"]) assert.equal(toScoreRow({ admissionNo: "001", score }).score, null)
 })
 
 test("grades are labelled once however the school typed them", () => {
