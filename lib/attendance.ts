@@ -35,11 +35,15 @@ export async function saveAttendance(input: { schoolId: string; actorId: string;
     create: { ...mark, createdBy: input.actorId },
   })))
 
-  const newlyAbsent = marks.filter((mark) => mark.status === "ABSENT" && before(mark) !== "ABSENT")
-  if (newlyAbsent.length) runAfterResponse("Absence alerts", () => sendAbsenceAlerts(input.schoolId, input.actorId, newlyAbsent))
+  queueAbsenceAlerts(input.schoolId, input.actorId, marks.filter((mark) => mark.status === "ABSENT" && before(mark) !== "ABSENT"))
 
   const updated = marks.filter((mark) => before(mark)).length
   return { created: marks.length - updated, updated }
+}
+
+/** Texts guardians once the response is sent. Pass only learners who were not already marked absent. */
+export function queueAbsenceAlerts(schoolId: string, actorId: string, newlyAbsent: AttendanceMark[]) {
+  if (newlyAbsent.length) runAfterResponse("Absence alerts", () => sendAbsenceAlerts(schoolId, actorId, newlyAbsent))
 }
 
 async function sendAbsenceAlerts(schoolId: string, actorId: string, marks: AttendanceMark[]) {

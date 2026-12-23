@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth-config"
 import { redirect } from "next/navigation"
 import { prisma } from "@/lib/prisma"
+import { smsGatewayMode } from "@/lib/sms/smsService"
 import CommunicationsClient from "./CommunicationsClient"
 
 export const metadata = {
@@ -37,6 +38,7 @@ export default async function CommunicationsPage() {
   return (
     <CommunicationsClient
       classes={classes}
+      gatewayMode={smsGatewayMode()}
       initialLogs={logs.map((l) => ({
         ...l,
         createdAt: l.createdAt.toISOString(),

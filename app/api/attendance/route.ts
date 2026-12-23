@@ -49,7 +49,7 @@ export async function GET(request: NextRequest) {
       if (!from || !to) return NextResponse.json({ error: "Invalid date range" }, { status: 400 })
       where.date = { gte: from, lte: to }
     }
-    const attendance = await prisma.attendance.findMany({ where, select: { id: true, date: true, status: true, remarks: true, student: { select: { id: true, name: true, admissionNo: true } } }, orderBy: { date: "desc" } })
+    const attendance = await prisma.attendance.findMany({ where, select: { id: true, studentId: true, date: true, status: true, remarks: true, student: { select: { id: true, name: true, admissionNo: true } } }, orderBy: { date: "desc" } })
     return NextResponse.json(attendance)
   } catch (error) {
     console.error("Attendance fetch error:", error)

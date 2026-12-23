@@ -2,6 +2,7 @@
 
 import Link from "next/link"
 import { useEffect, useMemo, useState } from "react"
+import { gradeLabel } from "@/lib/grade"
 
 type Assignment = {
   id: string
@@ -41,7 +42,7 @@ type FormState = {
   components: { name: string; maxScore: string; weight: string }[]
 }
 
-const formatGrade = (grade: string) => /^grade\s/i.test(grade.trim()) ? grade.trim() : `Grade ${grade.trim()}`
+const formatGrade = gradeLabel
 
 export default function AssessmentPlansClient({ assignments, periods, rubrics, gradeScales }: { assignments: Assignment[]; periods: Period[]; rubrics: Option[]; gradeScales: Option[] }) {
   const visibleAssignments = useMemo(() => {

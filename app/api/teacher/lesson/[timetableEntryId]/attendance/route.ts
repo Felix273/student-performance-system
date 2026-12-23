@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth-config"
 import { prisma } from "@/lib/prisma"
+import { queueAbsenceAlerts } from "@/lib/attendance"
 import { authorizeTeacherLesson, lessonError } from "@/lib/teacherLessonWorkspace"
 
 type RouteContext = { params: Promise<{ timetableEntryId: string }> }
@@ -79,6 +80,7 @@ export async function PUT(request: NextRequest, { params }: RouteContext) {
       return NextResponse.json({ error: "Workspace changed in another session; reload before continuing", code: "REVISION_CONFLICT", revision: workspaceSession.lastClientRevision }, { status: 409 })
     }
 
+    const alreadyAbsent = new Set((await prisma.attendance.findMany({ where: { studentId: { in: validRecords.map((record) => record.studentId) }, date, status: "ABSENT" }, select: { studentId: true } })).map((record) => record.studentId))
     try {
       await prisma.$transaction(async (tx) => {
         const sessionUpdate = await tx.lessonWorkspaceSession.updateMany({
@@ -100,6 +102,7 @@ export async function PUT(request: NextRequest, { params }: RouteContext) {
       throw error
     }
 
+    queueAbsenceAlerts(lesson.entry.schoolId, teacherId, validRecords.filter((record) => record.status === "ABSENT" && !alreadyAbsent.has(record.studentId)).map((record) => ({ ...record, date })))
     return NextResponse.json({ savedCount: validRecords.length, failures, revision: workspaceSession.lastClientRevision + 1 }, { status: failures.length ? 207 : 200 })
   } catch (error) {
     console.error("Teacher lesson attendance save error:", error)

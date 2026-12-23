@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState, useCallback } from "react"
+import { gradeLabel } from "@/lib/grade"
 
 type Item = {
   id: string
@@ -210,7 +211,7 @@ export default function ModerationPage() {
             <option value="ALL">All Classes & Streams</option>
             {classes.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.name} (Grade {c.grade})
+                {c.name} ({gradeLabel(c.grade)})
               </option>
             ))}
           </select>

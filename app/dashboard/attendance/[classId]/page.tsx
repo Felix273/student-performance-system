@@ -2,6 +2,8 @@ import { auth } from "@/lib/auth-config"
 import { redirect } from "next/navigation"
 import { prisma } from "@/lib/prisma"
 import Link from "next/link"
+import { canAccessClass } from "@/lib/authorization"
+import { localDateString, localToday } from "@/lib/dates"
 import AttendanceForm from "./AttendanceForm"
 
 export default async function ClassAttendancePage({ 
@@ -16,12 +18,17 @@ export default async function ClassAttendancePage({
   }
 
   const { classId } = await params
+  const access = await canAccessClass(session, classId)
+  if (!access.ok) redirect("/dashboard/attendance")
 
   const classData = await prisma.class.findUnique({
     where: { id: classId },
-    include: {
-      school: true,
+    select: {
+      id: true,
+      name: true,
+      school: { select: { name: true, timezone: true } },
       students: {
+        select: { id: true, name: true, admissionNo: true },
         orderBy: { name: 'asc' }
       }
     }
@@ -32,9 +39,8 @@ export default async function ClassAttendancePage({
   }
 
   // Get today's attendance
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  
+  const today = localToday(classData.school.timezone)
+
   const existingAttendance = await prisma.attendance.findMany({
     where: {
       studentId: { in: classData.students.map(s => s.id) },
@@ -62,7 +68,7 @@ export default async function ClassAttendancePage({
       <AttendanceForm 
         classData={classData}
         existingAttendance={existingAttendance}
-        userId={session.user.id || ""}
+        today={localDateString(classData.school.timezone)}
       />
     </div>
   )

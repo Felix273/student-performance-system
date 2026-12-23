@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
+import { gradeLabel } from "@/lib/grade"
 
 interface Class {
   id: string
@@ -22,6 +23,7 @@ export default function NewStudentPage() {
   const [formData, setFormData] = useState({
     name: "",
     admissionNo: "",
+    parentPhone: "",
     classId: "",
     schoolId: ""
   })
@@ -147,6 +149,7 @@ export default function NewStudentPage() {
           <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
             <label className="block"><span className={labelClass}>Student name <span className="text-[#c83b46">*</span></span><input type="text" required autoComplete="off" value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} className={fieldClass} placeholder="e.g. Amina Wanjiku" /></label>
             <label className="block"><span className={labelClass}>Admission number <span className="text-[#c83b46">*</span></span><input type="text" required autoComplete="off" value={formData.admissionNo} onChange={(e) => setFormData({...formData, admissionNo: e.target.value})} className={fieldClass} placeholder="e.g. 2026001" /></label>
+            <label className="block"><span className={labelClass}>Guardian phone</span><input type="tel" autoComplete="off" value={formData.parentPhone} onChange={(e) => setFormData({...formData, parentPhone: e.target.value})} placeholder="e.g. 0712 345 678" className={fieldClass} /><span className="mt-1.5 block text-xs text-[#8e91a0]">For SMS alerts when no parent account is linked.</span></label>
           </div>
         </section>
 
@@ -206,7 +209,7 @@ export default function NewStudentPage() {
             <option value="">Choose a class</option>
             {classes.map((cls) => (
               <option key={cls.id} value={cls.id}>
-                {cls.name} (Grade {cls.grade})
+                {cls.name} ({gradeLabel(cls.grade)})
               </option>
             ))}
           </select>

@@ -113,7 +113,7 @@ export function buildFeeStatement(input: {
  * What may still be paid against one plan, or null when the learner is not billed on it.
  * Shared by the payment form and the API so both always agree.
  */
-export function outstandingOn(statement: Pick<FeeStatement, "lines">, structure: Pick<StatementStructure, "id" | "classId" | "term" | "academicYear" | "totalAmount">, studentClassId: string) {
+export function outstandingOn(statement: { lines: Pick<StatementLine, "structureId" | "term" | "academicYear" | "balance">[] }, structure: Pick<StatementStructure, "id" | "classId" | "term" | "academicYear" | "totalAmount">, studentClassId: string) {
   const line = statement.lines.find((item) => item.term === structure.term && item.academicYear === structure.academicYear)
   if (line) return line.structureId === structure.id ? line.balance : null
   // An unpaid plan from an earlier year: not assumed owed, but arrears can still be collected on it.

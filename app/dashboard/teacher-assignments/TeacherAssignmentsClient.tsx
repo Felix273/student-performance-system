@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useMemo } from "react"
 import Link from "next/link"
+import { gradeLabel } from "@/lib/grade"
 
 type Option = { id: string; name: string; email?: string; grade?: string; code?: string }
 type Assignment = {
@@ -340,7 +341,7 @@ export default function TeacherAssignmentsClient() {
               <option value="">Select class…</option>
               {classes.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name} · Grade {c.grade} {!classesWithClassTeacher.has(c.id) ? "(No Class Teacher)" : ""}
+                  {c.name} · {gradeLabel(c.grade ?? "")} {!classesWithClassTeacher.has(c.id) ? "(No Class Teacher)" : ""}
                 </option>
               ))}
             </select>
@@ -447,7 +448,7 @@ export default function TeacherAssignmentsClient() {
                         )}
                       </div>
                       <p className="mt-1 text-xs text-[#6b6f7e]">
-                        {assignment.class.name} · Grade {assignment.class.grade} ·{" "}
+                        {assignment.class.name} · {gradeLabel(assignment.class.grade ?? "")} ·{" "}
                         <span className="font-mono text-[11px] text-[#8e91a0]">{assignment.teacher.email}</span>
                       </p>
                     </div>
@@ -557,7 +558,7 @@ export default function TeacherAssignmentsClient() {
                 >
                   {classes.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.name} · Grade {c.grade}
+                      {c.name} · {gradeLabel(c.grade ?? "")}
                     </option>
                   ))}
                 </select>

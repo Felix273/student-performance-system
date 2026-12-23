@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useEffect } from "react"
 import Link from "next/link"
+import { gradeLabel } from "@/lib/grade"
 
 type StudentRecord = {
   id: string
@@ -209,7 +210,7 @@ export default function StudentsDirectoryClient({
               <option value="ALL">All Classes & Streams</option>
               {classCategories.classes.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name} (Grade {c.grade})
+                  {c.name} ({gradeLabel(c.grade)})
                 </option>
               ))}
               {classCategories.unassignedCount > 0 && (
@@ -247,7 +248,7 @@ export default function StudentsDirectoryClient({
                       <span className="font-bold text-sm text-[#1c1c1e]">🏫 {group.className}</span>
                       {group.grade && (
                         <span className="miro-pill bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-700">
-                          Grade {group.grade}
+                          {gradeLabel(group.grade)}
                         </span>
                       )}
                     </div>

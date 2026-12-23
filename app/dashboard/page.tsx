@@ -2,6 +2,9 @@ import { auth } from "@/lib/auth-config"
 import { redirect } from "next/navigation"
 import Link from "next/link"
 import { prisma } from "@/lib/prisma"
+import { localToday, pickCurrentPeriod } from "@/lib/dates"
+import { loadFeeStatements, totalStatements } from "@/lib/fees/ledger"
+import { loadSupportWatchlist } from "@/lib/insights/supportWatchlist"
 import StatCard from "@/components/ui/StatCard"
 
 const baseActions = [
@@ -46,10 +49,18 @@ export default async function DashboardPage() {
   ])
 
   // Determine active term/period based on current date
-  const now = new Date()
-  const activeTerm = activeAcademicYear?.periods.find(
-    (p) => now >= new Date(p.startsOn) && now <= new Date(p.endsOn)
-  ) || activeAcademicYear?.periods[0]
+  const activeTerm = pickCurrentPeriod(activeAcademicYear?.periods ?? [])
+
+  const today = schoolId ? await prisma.school.findUnique({ where: { id: schoolId }, select: { timezone: true } }).then((school) => localToday(school?.timezone)) : null
+  const [marks, feeTotals, watchlist] = schoolId && today
+    ? await Promise.all([
+        prisma.attendance.groupBy({ by: ["status"], where: { date: today, student: { schoolId } }, _count: { _all: true } }),
+        loadFeeStatements(schoolId).then((statements) => totalStatements(statements.values())),
+        loadSupportWatchlist(schoolId),
+      ])
+    : [[], null, null]
+  const marked = marks.reduce((sum, item) => sum + item._count._all, 0)
+  const inSchool = marks.filter((item) => item.status === "PRESENT" || item.status === "LATE").reduce((sum, item) => sum + item._count._all, 0)
 
   const visibleActions = baseActions.filter((action) => action.roles.includes(session.user.role || ""))
 
@@ -148,9 +159,13 @@ export default async function DashboardPage() {
         </div>
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
           <StatCard title="Students" value={totalStudents} color="blue" href="/dashboard/students" />
-          <StatCard title="Classes" value={activeClasses} color="green" />
+          <StatCard title="Classes" value={activeClasses} color="green" href="/dashboard/classes" />
           <StatCard title="Assessments" value={totalAssessments} color="purple" href="/dashboard/assessments" />
           <StatCard title="Pending Review" value={pendingModerationCount} color="orange" href="/dashboard/assessments/moderation" />
+          <StatCard title="In school today" value={marked ? `${inSchool}/${marked}` : "No roll yet"} color="green" href="/dashboard/attendance" />
+          <StatCard title="Need support" value={watchlist?.flagged.length ?? 0} color="indigo" href="/dashboard/support" />
+          <StatCard title="Learners owing fees" value={feeTotals?.owing ?? 0} color="red" href="/dashboard/fees/balances" />
+          <StatCard title="Fees collected" value={feeTotals?.charged ? `${Math.round(((feeTotals.charged - feeTotals.balance) / feeTotals.charged) * 100)}%` : "—"} color="blue" href="/dashboard/fees/reports" />
         </div>
       </section>
 

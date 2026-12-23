@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useMemo } from "react"
+import { gradeLabel } from "@/lib/grade"
 
 interface School {
   id: string
@@ -297,7 +298,7 @@ export default function ReportsClient({
                 </option>
                 {classes.map((cls) => (
                   <option key={cls.id} value={cls.id}>
-                    {cls.name} (Grade {cls.grade})
+                    {cls.name} ({gradeLabel(cls.grade)})
                   </option>
                 ))}
               </select>

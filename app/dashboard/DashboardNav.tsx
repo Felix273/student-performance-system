@@ -61,7 +61,9 @@ const navSections: NavSection[] = [
   {
     header: "People & Enrollment",
     links: [
-      { href: "/dashboard/students", label: "Students", icon: "students", roles: ["SCHOOL_ADMIN"] },
+      { href: "/dashboard/students", label: "Students", icon: "students", roles: ["SCHOOL_ADMIN", "TEACHER"] },
+      { href: "/dashboard/classes", label: "Classes", icon: "schools", roles: ["SCHOOL_ADMIN"] },
+      { href: "/dashboard/support", label: "Learner Support", icon: "insights", roles: ["SCHOOL_ADMIN", "TEACHER"] },
       { href: "/dashboard/users", label: "Staff & Assignments", icon: "users", roles: ["SCHOOL_ADMIN"] },
       { href: "/dashboard/attendance", label: "Attendance", icon: "attendance", roles: ["SCHOOL_ADMIN", "TEACHER"] },
     ],
@@ -83,7 +85,7 @@ const navSections: NavSection[] = [
     header: "Reports & Intelligence",
     links: [
       { href: "/dashboard/reports", label: "Reports & Broadsheets", icon: "reports", roles: ["SCHOOL_ADMIN", "TEACHER"] },
-      { href: "/dashboard/analysis", label: "Insights", icon: "insights", roles: ["SCHOOL_ADMIN", "TEACHER", "PARENT"] },
+      { href: "/dashboard/analysis", label: "Insights", icon: "insights", roles: ["SCHOOL_ADMIN"] },
     ],
   },
 

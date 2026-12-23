@@ -5,7 +5,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, Responsive
 interface SubjectData {
   subject: string
   score: number
-  classAverage: number
+  classAverage?: number
 }
 
 interface Props {
@@ -13,6 +13,7 @@ interface Props {
 }
 
 export default function SubjectPerformanceChart({ data }: Props) {
+  const hasClassAverage = data.some((item) => item.classAverage !== undefined)
   return (
     <div className="bg-white rounded-lg shadow p-6">
       <h3 className="text-lg font-semibold text-gray-900 mb-4">
@@ -34,8 +35,8 @@ export default function SubjectPerformanceChart({ data }: Props) {
           />
           <Tooltip />
           <Legend />
-          <Bar dataKey="score" fill="#8b5cf6" name="Your Score" />
-          <Bar dataKey="classAverage" fill="#ec4899" name="Class Average" />
+          <Bar dataKey="score" fill="#8b5cf6" name="Learner score" />
+          {hasClassAverage && <Bar dataKey="classAverage" fill="#ec4899" name="Class Average" />}
         </BarChart>
       </ResponsiveContainer>
     </div>

@@ -40,3 +40,19 @@ export function totalStatements(statements: Iterable<FeeStatement>): FeeTotals {
   }
   return totals
 }
+
+/** What each fee plan bills, has collected and is still owed, taken from the learners' own statements. */
+export function totalsByPlan(statements: Iterable<FeeStatement>) {
+  const plans = new Map<string, { learners: number; charged: number; paid: number; balance: number }>()
+  for (const { lines } of statements) {
+    for (const line of lines) {
+      const plan = plans.get(line.structureId) ?? { learners: 0, charged: 0, paid: 0, balance: 0 }
+      plan.learners++
+      plan.charged += line.charged
+      plan.paid += line.paid
+      plan.balance += line.balance
+      plans.set(line.structureId, plan)
+    }
+  }
+  return plans
+}

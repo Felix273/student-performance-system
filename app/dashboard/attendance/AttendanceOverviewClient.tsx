@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from "react"
 import Link from "next/link"
+import { gradeLabel } from "@/lib/grade"
 
 type StudentAttendanceRecord = {
   id: string
@@ -210,7 +211,7 @@ export default function AttendanceOverviewClient({
                   <div>
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] font-bold uppercase tracking-wider text-[#8e91a0]">
-                        Grade {cls.grade}
+                        {gradeLabel(cls.grade)}
                       </span>
                       {completed ? (
                         <span className="miro-pill bg-[#c3faf5] px-2.5 py-0.5 text-[10px] font-bold text-[#187574]">

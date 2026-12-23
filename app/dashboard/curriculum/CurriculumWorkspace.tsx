@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
+import { gradeLabel } from "@/lib/grade"
 
 type Curriculum = {
   id: string
@@ -390,7 +391,7 @@ export default function CurriculumWorkspace({
                   <option value="">Select class</option>
                   {classes.map((cls) => (
                     <option key={cls.id} value={cls.id}>
-                      {cls.name} · Grade {cls.grade}
+                      {cls.name} · {gradeLabel(cls.grade)}
                     </option>
                   ))}
                 </select>

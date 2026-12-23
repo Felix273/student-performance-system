@@ -5,22 +5,10 @@ import Link from "next/link"
 import PerformanceChart from "@/components/analytics/PerformanceChart"
 import SubjectPerformanceChart from "@/components/analytics/SubjectPerformanceChart"
 import AssessmentTypeChart from "@/components/analytics/AssessmentTypeChart"
-import GradeDistributionChart from "@/components/analytics/GradeDistributionChart"
+import { getStudentAnalytics } from "@/lib/analytics/studentAnalytics"
+import { loadFeeStatements } from "@/lib/fees/ledger"
 import CbcTermReportDownload from "./CbcTermReportDownload"
 import ParentReceiptsClient from "./ParentReceiptsClient"
-
-async function getAnalyticsData(studentId: string) {
-  try {
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXTAUTH_URL
-    if (!baseUrl) return null
-    const response = await fetch(`${baseUrl.replace(/\/$/, "")}/api/analytics/${studentId}`, { cache: "no-store" })
-    if (!response.ok) return null
-    return response.json()
-  } catch (error) {
-    console.error("Parent analytics unavailable:", error)
-    return null
-  }
-}
 
 export default async function ParentStudentDetailPage({
   params,
@@ -61,19 +49,6 @@ export default async function ParentStudentDetailPage({
           contactEmail: true,
         },
       },
-      assessments: {
-        include: {
-          assessment: {
-            include: {
-              subject: true,
-            },
-          },
-        },
-        orderBy: {
-          createdAt: "desc",
-        },
-        take: 10,
-      },
       feePayments: {
         where: { status: "COMPLETED" },
         include: {
@@ -87,10 +62,6 @@ export default async function ParentStudentDetailPage({
         orderBy: { date: "desc" },
         take: 30,
       },
-      performances: {
-        orderBy: { analysisDate: "desc" },
-        take: 1,
-      },
     },
   })
 
@@ -98,10 +69,7 @@ export default async function ParentStudentDetailPage({
     redirect("/dashboard/parent")
   }
 
-  const currentFeeStructure = await prisma.feeStructure.findFirst({
-    where: { classId: student.classId },
-    orderBy: { createdAt: "desc" },
-  })
+  const statement = (await loadFeeStatements(student.schoolId, { id: student.id })).get(student.id)
 
   const cbcReportPeriods = await prisma.academicPeriod.findMany({
     where: {
@@ -125,11 +93,10 @@ export default async function ParentStudentDetailPage({
   const presentCount = student.attendance.filter((a) => a.status === "PRESENT").length
   const lateCount = student.attendance.filter((a) => a.status === "LATE").length
   const absentCount = student.attendance.filter((a) => a.status === "ABSENT").length
-  const attRate = totalDays > 0 ? Math.round(((presentCount + lateCount) / totalDays) * 100) : 100
+  const attRate = totalDays > 0 ? Math.round(((presentCount + lateCount) / totalDays) * 100) : null
 
   // Fetch analytics data
-  const analytics = await getAnalyticsData(id)
-  const latestAnalysis = student.performances[0]
+  const analytics = await getStudentAnalytics(id, { includeClassAverages: false })
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -169,7 +136,7 @@ export default async function ParentStudentDetailPage({
             admissionNo: student.admissionNo,
             class: student.class,
           }}
-          currentFeeStructure={currentFeeStructure}
+          statement={statement ? { charged: statement.charged, paid: statement.paid, balance: statement.balance, overdue: statement.overdue, credit: statement.credit, lines: statement.lines.map((line) => ({ ...line, dueDate: line.dueDate.toISOString() })) } : null}
           payments={student.feePayments.map((p) => ({
             id: p.id,
             receiptNumber: p.receiptNumber,
@@ -183,7 +150,7 @@ export default async function ParentStudentDetailPage({
             feeStructure: {
               term: p.feeStructure?.term || "Term",
               academicYear: p.feeStructure?.academicYear || "Year",
-              class: { name: student.class.name },
+              class: { name: p.feeStructure?.class.name || student.class.name },
             },
           }))}
         />
@@ -197,7 +164,7 @@ export default async function ParentStudentDetailPage({
             <p className="text-xs text-gray-500">Daily morning roll-call entries for {student.name}.</p>
           </div>
           <span className="miro-pill bg-blue-50 text-blue-800 px-3 py-1 text-xs font-bold self-start sm:self-auto">
-            {attRate}% Overall Attendance
+            {attRate === null ? "No roll calls yet" : `${attRate}% attendance, last ${totalDays} roll calls`}
           </span>
         </div>
 
@@ -219,7 +186,7 @@ export default async function ParentStudentDetailPage({
         {student.attendance.length > 0 ? (
           <div className="mt-5 border-t border-gray-100 pt-4">
             <h4 className="text-xs font-bold uppercase tracking-wider text-gray-400 mb-3">
-              Recent 30-Day Roll-Call Logs
+              Latest roll calls
             </h4>
             <div className="divide-y divide-gray-100 text-xs max-h-48 overflow-y-auto">
               {student.attendance.map((att) => (

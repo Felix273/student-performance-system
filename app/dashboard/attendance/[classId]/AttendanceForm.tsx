@@ -25,7 +25,8 @@ interface ExistingAttendance {
 interface Props {
   classData: ClassData
   existingAttendance: ExistingAttendance[]
-  userId: string
+  /** The school's own calendar date, which can differ from the browser's. */
+  today: string
 }
 
 type AttendanceStatus = "PRESENT" | "ABSENT" | "LATE" | "EXCUSED"
@@ -38,9 +39,9 @@ const CANNED_REASONS = [
   "Unexcused",
 ]
 
-export default function AttendanceForm({ classData, existingAttendance, userId }: Props) {
+export default function AttendanceForm({ classData, existingAttendance, today }: Props) {
   const router = useRouter()
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split("T")[0])
+  const [selectedDate, setSelectedDate] = useState(today)
   const [loading, setLoading] = useState(false)
   const [fetchingDate, setFetchingDate] = useState(false)
   const [error, setError] = useState("")
@@ -64,6 +65,8 @@ export default function AttendanceForm({ classData, existingAttendance, userId }
 
   // When date changes, reload attendance for that specific date
   const handleDateChange = async (newDate: string) => {
+    if (!newDate) return
+    const previousDate = selectedDate
     setSelectedDate(newDate)
     setFetchingDate(true)
     setError("")
@@ -71,23 +74,24 @@ export default function AttendanceForm({ classData, existingAttendance, userId }
     try {
       const res = await fetch(`/api/attendance?classId=${classData.id}&startDate=${newDate}&endDate=${newDate}`)
       const data = await res.json()
-      if (res.ok && Array.isArray(data)) {
-        const updated: Record<string, { status: AttendanceStatus; remarks: string }> = {}
-        data.forEach((att: { studentId: string; status: string; remarks?: string | null }) => {
-          updated[att.studentId] = {
-            status: att.status as AttendanceStatus,
-            remarks: att.remarks || "",
-          }
-        })
-        classData.students.forEach((student) => {
-          if (!updated[student.id]) {
-            updated[student.id] = { status: "PRESENT", remarks: "" }
-          }
-        })
-        setAttendance(updated)
-      }
+      if (!res.ok || !Array.isArray(data)) throw new Error("Register unavailable")
+      const updated: Record<string, { status: AttendanceStatus; remarks: string }> = {}
+      data.forEach((att: { studentId: string; status: string; remarks?: string | null }) => {
+        updated[att.studentId] = {
+          status: att.status as AttendanceStatus,
+          remarks: att.remarks || "",
+        }
+      })
+      classData.students.forEach((student) => {
+        if (!updated[student.id]) {
+          updated[student.id] = { status: "PRESENT", remarks: "" }
+        }
+      })
+      setAttendance(updated)
     } catch {
-      // Keep existing state on error
+      // Going back avoids saving one day's register under another date.
+      setSelectedDate(previousDate)
+      setError("That day's register could not be loaded, so the date was not changed.")
     } finally {
       setFetchingDate(false)
     }
@@ -149,7 +153,6 @@ export default function AttendanceForm({ classData, existingAttendance, userId }
         body: JSON.stringify({
           classId: classData.id,
           records,
-          createdBy: userId,
         }),
       })
 
@@ -159,9 +162,7 @@ export default function AttendanceForm({ classData, existingAttendance, userId }
       }
 
       setSuccess(`✓ Attendance saved for ${records.length} learner(s)!`)
-      setTimeout(() => {
-        router.refresh()
-      }, 1500)
+      router.refresh()
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Error saving attendance")
     } finally {
