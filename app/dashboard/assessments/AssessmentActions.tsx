@@ -1,14 +1,14 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
+import { useRefresh } from "@/lib/hooks/useRefresh"
 
 type Assessment = { id: string; title: string; type: string; maxScore: number; date: string }
 const TYPES = ["QUIZ", "ASSIGNMENT", "MID_TERM", "FINAL_EXAM", "PROJECT"]
 const field = "mt-1.5 min-h-11 w-full rounded-xl border border-[#c7cad5] bg-white px-3.5 text-sm font-normal text-[#1c1c1e] outline-none focus:border-[#4262ff]"
 
 export default function AssessmentActions({ assessment }: { assessment: Assessment }) {
-  const router = useRouter()
+  const { refresh } = useRefresh()
   const [form, setForm] = useState<Assessment | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -21,7 +21,7 @@ export default function AssessmentActions({ assessment }: { assessment: Assessme
       const data = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(data.error || "The change could not be saved")
       setForm(null)
-      router.refresh()
+      refresh()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The change could not be saved")
     } finally {

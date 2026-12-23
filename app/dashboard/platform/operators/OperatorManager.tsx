@@ -1,12 +1,12 @@
 "use client"
 
-import { useRouter } from "next/navigation"
+import { useRefresh } from "@/lib/hooks/useRefresh"
 import { useState } from "react"
 
 type Operator = { id: string; name: string; email: string; isActive: boolean; mfaEnabled: boolean; lastLoginAt: string | null; createdAt: string }
 
 export default function OperatorManager({ operators }: { operators: Operator[] }) {
-  const router = useRouter()
+  const { refresh } = useRefresh()
   const [name, setName] = useState("")
   const [email, setEmail] = useState("")
   const [busy, setBusy] = useState("")
@@ -26,7 +26,7 @@ export default function OperatorManager({ operators }: { operators: Operator[] }
     setResult({ email: data.operator.email, emailed: data.invite.emailed, link: data.invite.link })
     setName("")
     setEmail("")
-    router.refresh()
+    refresh()
   }
 
   async function setActive(operator: Operator, isActive: boolean) {
@@ -36,7 +36,7 @@ export default function OperatorManager({ operators }: { operators: Operator[] }
     const data = await response?.json().catch(() => ({}))
     setBusy("")
     if (!response?.ok) return setError(data?.error || "Unable to update operator")
-    router.refresh()
+    refresh()
   }
 
   return (

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useMemo } from "react"
-import { useRouter } from "next/navigation"
+import { useRefresh } from "@/lib/hooks/useRefresh"
 import Link from "next/link"
 import { generateTemporaryPassword } from "@/lib/security/temporaryPassword"
 import TeacherAssignmentsClient from "../teacher-assignments/TeacherAssignmentsClient"
@@ -38,7 +38,7 @@ export default function UsersDirectoryClient({
   initialUsers: UserRecord[]
   classes: ClassOption[]
 }) {
-  const router = useRouter()
+  const { refresh } = useRefresh()
   const [users, setUsers] = useState<UserRecord[]>(initialUsers)
   const [search, setSearch] = useState("")
   const [roleTab, setRoleTab] = useState<"ALL" | "TEACHER" | "PARENT" | "STUDENT">("ALL")
@@ -141,7 +141,7 @@ export default function UsersDirectoryClient({
 
       setSuccess(`Account for "${editName}" updated successfully.`)
       setEditingUser(null)
-      router.refresh()
+      refresh()
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Error saving updates")
     } finally {
@@ -160,7 +160,7 @@ export default function UsersDirectoryClient({
       setUsers((prev) => prev.filter((u) => u.id !== id))
       setSuccess(`Account for "${userName}" removed.`)
       setEditingUser(null)
-      router.refresh()
+      refresh()
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Error removing user")
     } finally {

@@ -1,12 +1,12 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
+import { useRefresh } from "@/lib/hooks/useRefresh"
 
 type Props = { school: { id: string; name: string; domain: string; schoolLevel: string | null; county: string | null; contactEmail: string | null; contactPhone: string | null; timezone: string } }
 
 export default function SchoolProfileForm({ school }: Props) {
-  const router = useRouter()
+  const { refresh } = useRefresh()
   const [name, setName] = useState(school.name)
   const [domain, setDomain] = useState(school.domain)
   const [schoolLevel, setSchoolLevel] = useState(school.schoolLevel ?? "")
@@ -35,7 +35,7 @@ export default function SchoolProfileForm({ school }: Props) {
       setContactPhone(result.school.contactPhone ?? "")
       setTimezone(result.school.timezone)
       setMessage("School profile updated.")
-      router.refresh()
+      refresh()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to update school")
     } finally {

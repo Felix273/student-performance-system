@@ -1,6 +1,6 @@
 "use client"
 
-import { useRouter } from "next/navigation"
+import { useRefresh } from "@/lib/hooks/useRefresh"
 import { useState } from "react"
 
 type School = { id: string; name: string }
@@ -8,7 +8,7 @@ type Announcement = { id: string; title: string; body: string; kind: string; sch
 const input = "w-full rounded-lg border border-[#e0e2e8] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#4262ff]"
 
 export default function AnnouncementManager({ schools, announcements }: { schools: School[]; announcements: Announcement[] }) {
-  const router = useRouter()
+  const { refresh } = useRefresh()
   const [form, setForm] = useState({ title: "", body: "", kind: "ANNOUNCEMENT", schoolId: "", startsAt: "", endsAt: "" })
   const [busy, setBusy] = useState("")
   const [error, setError] = useState("")
@@ -43,7 +43,7 @@ export default function AnnouncementManager({ schools, announcements }: { school
       setMessage(`Maintenance notice published and emailed to ${notification.sent} School Admin${notification.sent === 1 ? "" : "s"}.`)
     }
     setForm({ title: "", body: "", kind: "ANNOUNCEMENT", schoolId: "", startsAt: "", endsAt: "" })
-    router.refresh()
+    refresh()
   }
 
   async function deactivate(item: Announcement) {
@@ -53,7 +53,7 @@ export default function AnnouncementManager({ schools, announcements }: { school
     const data = await response?.json().catch(() => ({}))
     setBusy("")
     if (!response?.ok) return setError(data?.error || "Unable to end announcement")
-    router.refresh()
+    refresh()
   }
 
   return <div className="space-y-7">

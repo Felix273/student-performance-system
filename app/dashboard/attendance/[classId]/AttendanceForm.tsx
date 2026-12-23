@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useMemo } from "react"
-import { useRouter } from "next/navigation"
+import { useRefresh } from "@/lib/hooks/useRefresh"
 
 interface Student {
   id: string
@@ -40,7 +40,7 @@ const CANNED_REASONS = [
 ]
 
 export default function AttendanceForm({ classData, existingAttendance, today }: Props) {
-  const router = useRouter()
+  const { refresh } = useRefresh()
   const [selectedDate, setSelectedDate] = useState(today)
   const [loading, setLoading] = useState(false)
   const [fetchingDate, setFetchingDate] = useState(false)
@@ -162,7 +162,7 @@ export default function AttendanceForm({ classData, existingAttendance, today }:
       }
 
       setSuccess(`✓ Attendance saved for ${records.length} learner(s)!`)
-      router.refresh()
+      refresh()
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Error saving attendance")
     } finally {

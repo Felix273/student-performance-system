@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
+import { useRefresh } from "@/lib/hooks/useRefresh"
 
 type Admin = { id: string; name: string; email: string; lastLoginAt: string | null; invitePending: boolean }
 type Delivery = { emailed: boolean; link?: string; expiresAt: string; who: string }
@@ -9,7 +9,7 @@ type Delivery = { emailed: boolean; link?: string; expiresAt: string; who: strin
 const input = "w-full rounded-lg border border-[#e0e2e8] bg-[#f7f8fa] px-3.5 py-2.5 text-sm outline-none focus:border-[#4262ff] focus:bg-white"
 
 export default function AdminsPanel({ schoolId, admins }: { schoolId: string; admins: Admin[] }) {
-  const router = useRouter()
+  const { refresh } = useRefresh()
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState("")
   const [delivery, setDelivery] = useState<Delivery | null>(null)
@@ -29,7 +29,7 @@ export default function AdminsPanel({ schoolId, admins }: { schoolId: string; ad
     if (!response?.ok) return setError(data?.error || "Something went wrong. Please try again.")
     const result = data.invite ?? data
     setDelivery({ emailed: result.emailed, link: result.link, expiresAt: result.expiresAt, who })
-    router.refresh()
+    refresh()
     return true
   }
 

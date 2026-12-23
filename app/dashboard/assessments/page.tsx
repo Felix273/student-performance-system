@@ -17,7 +17,7 @@ export default async function AssessmentsPage() {
   const schoolId = session.user.schoolId
   const isSchoolAdmin = session.user.role === "SCHOOL_ADMIN"
 
-  const [assessments, pendingModerations] = await Promise.all([
+  const [assessments, pendingModerations, assignments] = await Promise.all([
     prisma.assessment.findMany({
       where: {
         schoolId,
@@ -36,7 +36,11 @@ export default async function AssessmentsPage() {
           where: { schoolId, status: "SUBMITTED" },
         })
       : 0,
+    isSchoolAdmin ? [] : prisma.teacherClass.findMany({ where: { teacherId: session.user.id }, select: { classId: true, subjectId: true } }),
   ])
+  // Matches canEditAssessment: class teachers edit every subject, others only the ones they teach.
+  const canEdit = (item: { classId: string; subjectId: string }) =>
+    assignments.some((assignment) => assignment.classId === item.classId && (assignment.subjectId === null || assignment.subjectId === item.subjectId))
 
   return (
     <div className="space-y-8 animate-fade-in">
@@ -158,8 +162,8 @@ export default async function AssessmentsPage() {
                   </td>
                   {!isSchoolAdmin && (
                     <td className="px-5 py-4 whitespace-nowrap">
-                      <Link href={`/dashboard/assessments/${a.id}/record`} className="mr-3 text-xs font-bold text-[#4262ff] hover:underline">Record scores</Link>
-                      <AssessmentActions assessment={{ id: a.id, title: a.title, type: a.type, maxScore: a.maxScore, date: a.date.toISOString().slice(0, 10) }} />
+                      {canEdit(a) ? <><Link href={`/dashboard/assessments/${a.id}/record`} className="mr-3 text-xs font-bold text-[#4262ff] hover:underline">Record scores</Link>
+                      <AssessmentActions assessment={{ id: a.id, title: a.title, type: a.type, maxScore: a.maxScore, date: a.date.toISOString().slice(0, 10) }} /></> : <span className="text-xs text-[#6b6f7e]">Another teacher&apos;s subject</span>}
                     </td>
                   )}
                 </tr>

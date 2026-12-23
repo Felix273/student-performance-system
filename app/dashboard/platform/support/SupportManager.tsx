@@ -1,13 +1,13 @@
 "use client"
 
 import Link from "next/link"
-import { useRouter } from "next/navigation"
+import { useRefresh } from "@/lib/hooks/useRefresh"
 import { useState } from "react"
 
 type Grant = { id: string; schoolId: string; status: string; purpose: string; requestedAt: string; expiresAt: string | null; revokedAt: string | null; school: { id: string; name: string; domain: string; status: string }; requestedBy: { name: string; email: string } | null; approvedBy: { name: string; email: string } | null }
 
 export default function SupportManager({ grants }: { grants: Grant[] }) {
-  const router = useRouter()
+  const { refresh } = useRefresh()
   const [minutes, setMinutes] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState("")
   const [error, setError] = useState("")
@@ -19,7 +19,7 @@ export default function SupportManager({ grants }: { grants: Grant[] }) {
     const data = await response?.json().catch(() => ({}))
     setBusy("")
     if (!response?.ok) return setError(data?.error || "Unable to update support request")
-    router.refresh()
+    refresh()
   }
 
   return <div className="space-y-5">

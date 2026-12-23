@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
+import { useRefresh } from "@/lib/hooks/useRefresh"
 import Link from "next/link"
 
 type ApplicableFee = { id?: string; name: string; amount: string }
@@ -11,6 +12,7 @@ type Class = { id: string; name: string; school: { id: string; name: string } }
 
 export default function EditFeeStructureForm({ structure, schools, classes, userRole }: { structure: FeeStructure; schools: School[]; classes: Class[]; userRole: string }) {
   const router = useRouter()
+  const { refresh } = useRefresh()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
   const [form, setForm] = useState({ schoolId: structure.schoolId, classId: structure.classId, term: structure.term, academicYear: structure.academicYear, tuitionFee: String(structure.tuitionFee), labFee: String(structure.labFee), libraryFee: String(structure.libraryFee), sportsFee: String(structure.sportsFee), examFee: String(structure.examFee), otherFees: "0", dueDate: structure.dueDate.slice(0, 10) })
@@ -26,7 +28,7 @@ export default function EditFeeStructureForm({ structure, schools, classes, user
       const response = await fetch(`/api/fees/structures/${structure.id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...form, applicableFees }) })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || "Unable to update fee structure")
-      router.push(`/dashboard/fees/structures/${structure.id}`); router.refresh()
+      router.push(`/dashboard/fees/structures/${structure.id}`); refresh()
     } catch (caught) { setError(caught instanceof Error ? caught.message : "Unable to update fee structure"); setLoading(false) }
   }
   const input = (label: string, key: keyof typeof form, type = "number") => <label className="block"><span className="mb-2 block text-xs font-semibold uppercase tracking-[.14em] text-[#6b6f7e]">{label}</span><input type={type} required={key === "tuitionFee" || key === "term" || key === "academicYear" || key === "dueDate"} min={type === "number" ? "0" : undefined} step={type === "number" ? "0.01" : undefined} value={form[key]} onChange={(event) => update(key, event.target.value)} className="w-full rounded-lg border border-[#c7cad5] bg-white px-4 py-3 text-sm text-[#1c1c1e] outline-none transition focus:border-[#4262ff] focus:ring-2 focus:ring-[#e7edff]" /></label>

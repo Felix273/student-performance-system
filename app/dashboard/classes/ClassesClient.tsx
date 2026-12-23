@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
+import { useRefresh } from "@/lib/hooks/useRefresh"
 import { gradeLabel } from "@/lib/grade"
 
 type ClassRow = { id: string; name: string; grade: string; classTeachers: string[]; students: { id: string; name: string; admissionNo: string }[] }
@@ -10,7 +10,7 @@ const field = "min-h-11 w-full rounded-xl border border-[#c7cad5] bg-white px-3.
 const outline = "miro-pill border border-[#d8dde5] px-3.5 py-2 text-xs font-semibold text-[#1c1c1e] hover:bg-[#f7f8fa] disabled:opacity-50"
 
 export default function ClassesClient({ classes }: { classes: ClassRow[] }) {
-  const router = useRouter()
+  const { refresh } = useRefresh()
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState("")
   const [error, setError] = useState("")
@@ -27,7 +27,7 @@ export default function ClassesClient({ classes }: { classes: ClassRow[] }) {
       const data = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(data.error || "The change could not be saved")
       setMessage(success(data))
-      router.refresh()
+      refresh()
       return true
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The change could not be saved")

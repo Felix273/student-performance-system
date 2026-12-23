@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
+import { useRefresh } from "@/lib/hooks/useRefresh"
 import { gradeLabel } from "@/lib/grade"
 
 type Props = {
@@ -14,6 +15,7 @@ const label = "block text-xs font-semibold text-[#4f5664]"
 
 export default function EditLearner({ student, classes }: Props) {
   const router = useRouter()
+  const { refresh } = useRefresh()
   const initial = { name: student.name, admissionNo: student.admissionNo, parentPhone: student.parentPhone ?? "", classId: student.classId }
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState(initial)
@@ -35,7 +37,7 @@ export default function EditLearner({ student, classes }: Props) {
       if (method === "DELETE") return router.push("/dashboard/students")
       setMessage("Learner record updated.")
       setOpen(false)
-      router.refresh()
+      refresh()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The change could not be saved")
     } finally {

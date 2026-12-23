@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { useRouter } from "next/navigation"
+import { useRefresh } from "@/lib/hooks/useRefresh"
 import StudentBulkUpload from "@/components/upload/StudentBulkUpload"
 import AssessmentBulkUpload from "@/components/upload/AssessmentBulkUpload"
 
@@ -11,7 +11,7 @@ interface School {
 }
 
 export default function BulkUploadPage() {
-  const router = useRouter()
+  const { refresh } = useRefresh()
   const [activeTab, setActiveTab] = useState<"students" | "scores">("students")
   const [schools, setSchools] = useState<School[]>([])
   const [selectedSchool, setSelectedSchool] = useState("")
@@ -42,7 +42,7 @@ export default function BulkUploadPage() {
   }, [])
 
   const handleUploadComplete = () => {
-    router.refresh()
+    refresh()
   }
 
   const activeSchoolName = schools.find((school) => school.id === selectedSchool)?.name

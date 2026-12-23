@@ -288,7 +288,7 @@ export default function DashboardNav({
                 <img src={schoolLogo} alt={schoolName || "School Logo"} className="h-full w-full object-contain" />
               </div>
             ) : (
-              <BrandLogo inverse markSize={36} />
+              <BrandLogo inverse showName={false} markSize={40} />
             )}
             <div className="min-w-0">
               <p className="truncate text-sm font-bold text-white tracking-tight">{schoolName || "StudentOS"}</p>
@@ -336,7 +336,7 @@ export default function DashboardNav({
               <img src={schoolLogo} alt="School Logo" className="h-full w-full object-contain" />
             </div>
           ) : (
-            <BrandLogo compact markSize={32} />
+            <BrandLogo showName={false} markSize={32} />
           )}
           <span className="truncate text-sm font-bold text-slate-900">{schoolName || "StudentOS"}</span>
         </Link>

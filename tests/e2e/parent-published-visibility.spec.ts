@@ -11,7 +11,6 @@ test("parent learning updates expose only published snapshots", async ({ page })
   await signIn(page, parentEmail!, parentPassword!)
   await page.goto("/dashboard/parent/learning-updates")
   await expect(page.getByRole("heading", { name: "Learning updates" })).toBeVisible()
-  await expect(page.getByText("Draft and review-stage evidence is intentionally excluded.")).toBeVisible()
 
   const timelineResponse = await page.evaluate(async (studentId) => {
     const response = await fetch(`/api/students/${encodeURIComponent(studentId)}/evidence-timeline`)

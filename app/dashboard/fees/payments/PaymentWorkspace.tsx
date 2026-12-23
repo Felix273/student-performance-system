@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { useRouter } from "next/navigation"
+import { useRefresh } from "@/lib/hooks/useRefresh"
 import { outstandingOn } from "@/lib/fees/statement"
 
 type Structure = {
@@ -72,7 +72,7 @@ export default function PaymentWorkspace({
   statements: Record<string, StatementLine[]>
   today: string
 }) {
-  const router = useRouter()
+  const { refresh } = useRefresh()
   const [voiding, setVoiding] = useState("")
   const [form, setForm] = useState({
     feeStructureId: structures[0]?.id || "",
@@ -117,7 +117,7 @@ export default function PaymentWorkspace({
       const response = await fetch(`/api/fees/payments/${payment.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "VOID", reason }) })
       const result = await response.json().catch(() => ({}))
       setMessage(response.ok ? `Receipt ${payment.receiptNumber} was voided and the balance restored.` : result.error || "Unable to void payment")
-      if (response.ok) router.refresh()
+      if (response.ok) refresh()
     } catch {
       setMessage("Unable to void payment. Check your connection and try again.")
     } finally {
@@ -148,7 +148,7 @@ export default function PaymentWorkspace({
         ...result.payment,
         paymentDate: result.payment.paymentDate,
       }
-      router.refresh()
+      refresh()
       setForm((current) => ({
         ...current,
         studentId: "",

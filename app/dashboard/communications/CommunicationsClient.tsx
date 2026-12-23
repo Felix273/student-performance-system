@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
+import { useRefresh } from "@/lib/hooks/useRefresh"
 import { gradeLabel } from "@/lib/grade"
 
 type ClassOption = {
@@ -34,7 +34,7 @@ export default function CommunicationsClient({
   schoolName: string
   gatewayMode: "LIVE" | "SANDBOX" | "SIMULATED"
 }) {
-  const router = useRouter()
+  const { refresh } = useRefresh()
   const [logs, setLogs] = useState<SmsLog[]>(initialLogs)
   const [targetGroup, setTargetGroup] = useState<TargetAudience>("CUSTOM")
   const [classId, setClassId] = useState(classes[0]?.id || "")
@@ -75,7 +75,7 @@ export default function CommunicationsClient({
       // Refresh log list
       const updated = await fetch("/api/sms/broadcast").then((r) => r.json())
       if (updated.logs) setLogs(updated.logs)
-      router.refresh()
+      refresh()
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Error sending SMS broadcast")
     } finally {

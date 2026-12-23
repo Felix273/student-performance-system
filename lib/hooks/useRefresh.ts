@@ -1,0 +1,29 @@
+"use client"
+
+import { useCallback, useEffect, useReducer, useTransition } from "react"
+import { useRouter } from "next/navigation"
+
+const NUDGE_MS = 100
+
+/**
+ * Reloads the current page's server data after a change. `refreshing` is true meanwhile.
+ *
+ * Use this instead of a bare router.refresh(). In production builds the new data often
+ * arrived (about 1 refresh in 4 when measured) without being painted until some other
+ * state changed, so a save looked as if it had been lost. Re-rendering while the refresh
+ * is pending makes React pick the finished result up.
+ */
+export function useRefresh() {
+  const router = useRouter()
+  const [refreshing, startTransition] = useTransition()
+  const [, nudge] = useReducer((count: number) => count + 1, 0)
+  const refresh = useCallback(() => startTransition(() => router.refresh()), [router])
+
+  useEffect(() => {
+    if (!refreshing) return
+    const timer = setInterval(nudge, NUDGE_MS)
+    return () => clearInterval(timer)
+  }, [refreshing])
+
+  return { refresh, refreshing }
+}

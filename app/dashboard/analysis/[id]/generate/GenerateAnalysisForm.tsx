@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
+import { useRefresh } from "@/lib/hooks/useRefresh"
 
 interface Assessment {
   score: number
@@ -91,7 +91,7 @@ interface AnalysisData {
 }
 
 export default function GenerateAnalysisForm({ student }: { student: Student }) {
-  const router = useRouter()
+  const { refresh } = useRefresh()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
 
@@ -137,7 +137,7 @@ export default function GenerateAnalysisForm({ student }: { student: Student }) 
         aiInsights: data.aiInsights,
       })
 
-      router.refresh()
+      refresh()
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Error generating diagnostic insights")
     } finally {
