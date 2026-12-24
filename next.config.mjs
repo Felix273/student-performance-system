@@ -22,6 +22,16 @@ const nextConfig = {
   // Its zip reader has an optional AWS import that webpack cannot resolve; Node only loads it if used.
   serverExternalPackages: ["exceljs"],
   poweredByHeader: false,
+  // These documents are for platform admins only, so they are built into the route that checks access
+  // rather than served from public/. Reading them from disk would not work on Cloudflare.
+  webpack: (config) => {
+    config.module.rules.push({
+      test: /[\\/]docs[\\/]client-materials[\\/].*\.pdf$/,
+      type: "asset",
+      parser: { dataUrlCondition: { maxSize: 5 * 1024 * 1024 } },
+    });
+    return config;
+  },
   headers: async () => [{ source: "/:path*", headers: securityHeaders }],
 };
 

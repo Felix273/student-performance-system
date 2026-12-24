@@ -12,7 +12,7 @@ export async function POST(request: Request) {
   if (!access.ok) return access.response
 
   if (!isEmailDeliveryConfigured()) {
-    return NextResponse.json({ error: "Email is not configured. Add EMAIL_PROVIDER, provider credentials, and EMAIL_FROM in Vercel." }, { status: 503 })
+    return NextResponse.json({ error: "Email is not configured. Add EMAIL_PROVIDER, provider credentials, and EMAIL_FROM in the hosting settings." }, { status: 503 })
   }
 
   const recent = await prisma.platformAuditEvent.findFirst({

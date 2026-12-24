@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation"
 import { auth } from "@/lib/auth-config"
 import DashboardNav from "./DashboardNav"
+import LinkNudge from "@/components/LinkNudge"
 import { isUserRole } from "@/lib/authorization"
 import PasswordForm from "./account/PasswordForm"
 import MfaEnrol from "./account/MfaEnrol"
@@ -66,5 +67,5 @@ export default async function DashboardLayout({ children }: { children: React.Re
       })
     : []
 
-  return <div className="min-h-screen bg-white text-[#1c1c1e]"><DashboardNav session={session} schoolLogo={currentSchool?.logoUrl} schoolName={currentSchool?.name} /><main className="min-h-screen lg:ml-64"><AnnouncementBanners announcements={announcements} /><div className="mx-auto max-w-[1480px] px-5 py-7 sm:px-8 sm:py-10 lg:px-12 lg:py-12">{children}</div></main></div>
+  return <div className="min-h-screen bg-white text-[#1c1c1e]"><LinkNudge /><DashboardNav session={session} schoolLogo={currentSchool?.logoUrl} schoolName={currentSchool?.name} /><main className="min-h-screen lg:ml-64"><AnnouncementBanners announcements={announcements} /><div className="mx-auto max-w-[1480px] px-5 py-7 sm:px-8 sm:py-10 lg:px-12 lg:py-12">{children}</div></main></div>
 }

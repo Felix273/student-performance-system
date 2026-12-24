@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client"
+import { runsOnCloudflare } from "@/lib/cloudflare"
 import { prisma } from "@/lib/prisma"
 
 export type PlatformAuditAction =
@@ -43,6 +44,9 @@ export type PlatformAuditAction =
 type Actor = { id?: string | null; email?: string | null }
 
 export function clientIp(headers: { get(name: string): string | null }) {
+  // On Cloudflare a visitor can put anything at the front of x-forwarded-for, but cannot set this one.
+  // Anywhere else it is the other way round, so it is only trusted there.
+  if (runsOnCloudflare()) return headers.get("cf-connecting-ip")
   const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim()
   return forwarded || headers.get("x-real-ip") || null
 }

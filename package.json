@@ -6,6 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "cf:build": "opennextjs-cloudflare build",
+    "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "cf:deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test:e2e": "playwright test",
@@ -25,6 +28,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^0.68.0",
     "@auth/prisma-adapter": "^2.11.1",
+    "@prisma/adapter-pg": "6.19.3",
     "@prisma/client": "^6.19.0",
     "@types/nodemailer": "^6.4.0",
     "bcryptjs": "^3.0.3",
@@ -44,6 +48,7 @@
     "resend": "^6.4.2"
   },
   "devDependencies": {
+    "@opennextjs/cloudflare": "^1.21.2",
     "@playwright/test": "^1.63.0",
     "@tailwindcss/oxide-linux-x64-gnu": "^4.3.3",
     "@tailwindcss/postcss": "^4",
@@ -59,7 +64,8 @@
     "prisma": "^6.19.0",
     "tailwindcss": "^4",
     "ts-node": "^10.9.2",
-    "typescript": "^5"
+    "typescript": "^5",
+    "wrangler": "^4.177.0"
   },
   "overrides": {
     "deepmerge-ts": "8.0.2",
@@ -73,6 +79,7 @@
       "unzipper": "0.12.5"
     },
     "semver@7": "7.8.6",
-    "effect": "3.22.6"
+    "effect": "3.22.6",
+    "terser": "5.51.4"
   }
 }
