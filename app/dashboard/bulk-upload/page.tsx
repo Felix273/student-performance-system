@@ -16,6 +16,7 @@ export default function BulkUploadPage() {
   const [schools, setSchools] = useState<School[]>([])
   const [selectedSchool, setSelectedSchool] = useState("")
   const [isSuperAdmin, setIsSuperAdmin] = useState(false)
+  const [canImportLearners, setCanImportLearners] = useState(false)
 
   useEffect(() => {
     const fetchSession = async () => {
@@ -31,6 +32,9 @@ export default function BulkUploadPage() {
             setSchools(data)
           }
         } else if (session.user.schoolId) {
+          const isAdmin = session.user.role === "SCHOOL_ADMIN"
+          setCanImportLearners(isAdmin)
+          if (!isAdmin || new URLSearchParams(window.location.search).get("tab") === "scores") setActiveTab("scores")
           setSelectedSchool(session.user.schoolId)
         }
       } catch (err) {
@@ -81,7 +85,7 @@ export default function BulkUploadPage() {
       {selectedSchool && (
         <>
           <section role="tablist" aria-label="Choose import type" className="flex w-full gap-1 rounded-xl border border-[#e0e2e8] bg-[#f1f3f4] p-1 sm:w-fit">
-            <button id="bulk-learners-tab" type="button" role="tab" aria-controls="bulk-learners-panel" aria-selected={activeTab === "students"} onClick={() => setActiveTab("students")} className={`min-h-10 flex-1 rounded-lg px-4 text-sm font-semibold transition sm:flex-none ${activeTab === "students" ? "bg-white text-[#176f69] shadow-sm" : "text-[#68717b] hover:text-[#1c1c1e]"}`}>Import learners</button>
+            {canImportLearners && <button id="bulk-learners-tab" type="button" role="tab" aria-controls="bulk-learners-panel" aria-selected={activeTab === "students"} onClick={() => setActiveTab("students")} className={`min-h-10 flex-1 rounded-lg px-4 text-sm font-semibold transition sm:flex-none ${activeTab === "students" ? "bg-white text-[#176f69] shadow-sm" : "text-[#68717b] hover:text-[#1c1c1e]"}`}>Import learners</button>}
             <button id="bulk-scores-tab" type="button" role="tab" aria-controls="bulk-scores-panel" aria-selected={activeTab === "scores"} onClick={() => setActiveTab("scores")} className={`min-h-10 flex-1 rounded-lg px-4 text-sm font-semibold transition sm:flex-none ${activeTab === "scores" ? "bg-white text-[#176f69] shadow-sm" : "text-[#68717b] hover:text-[#1c1c1e]"}`}>Import scores</button>
           </section>
 

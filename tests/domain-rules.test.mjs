@@ -26,30 +26,63 @@ const structures = [
   plan("old", "A", "Term 3", 7000, "2025-09-01", "2025"),
 ]
 const now = new Date("2026-03-01T00:00:00Z")
+const history = (overrides = {}) => ({ joinedAt: new Date("2024-01-10"), classChanges: [], yearEnds: [], ...overrides })
+const statement = (input) => buildFeeStatement({ history: history(), ...input })
 
 test("a payment for one term never reduces another term's balance", () => {
-  const statement = buildFeeStatement({ classId: "A", structures, payments: [paid("a1", 10500)], now })
-  assert.deepEqual(statement.lines.map((line) => [line.structureId, line.balance, line.overdue]), [["a1", 0, false], ["a2", 8000, false]])
-  assert.equal(statement.balance, 8000)
-  assert.equal(statement.credit, 500)
+  const result = statement({ classId: "A", structures, payments: [paid("a1", 10500)], now })
+  assert.deepEqual(result.lines.map((line) => [line.structureId, line.balance, line.overdue]), [["a1", 0, false], ["a2", 8000, false]])
+  assert.equal(result.balance, 8000)
+  assert.equal(result.credit, 500)
 })
 
 test("only completed payments count, and unpaid past-due terms are overdue", () => {
-  const statement = buildFeeStatement({ classId: "A", structures, payments: [paid("a1", 4000), paid("a1", 3000, "PENDING"), paid("a1", 3000, "REFUNDED")], now })
-  assert.equal(statement.paid, 4000)
-  assert.equal(statement.overdue, 6000)
+  const result = statement({ classId: "A", structures, payments: [paid("a1", 4000), paid("a1", 3000, "PENDING"), paid("a1", 3000, "REFUNDED")], now })
+  assert.equal(result.paid, 4000)
+  assert.equal(result.overdue, 6000)
 })
 
 test("a learner who changes class mid-year is not billed twice for a term they paid towards", () => {
-  const statement = buildFeeStatement({ classId: "B", structures, payments: [paid("a1", 4000)], now })
-  assert.deepEqual(statement.lines.map((line) => [line.structureId, line.balance]), [["a1", 6000], ["b2", 9000]])
-  assert.equal(outstandingOn(statement, structures[0], "B"), 6000)
-  assert.equal(outstandingOn(statement, structures[2], "B"), null)
+  const result = statement({ classId: "B", structures, payments: [paid("a1", 4000)], now })
+  assert.deepEqual(result.lines.map((line) => [line.structureId, line.balance]), [["a1", 6000], ["b2", 9000]])
+  assert.equal(outstandingOn(result, structures[0], "B"), 6000)
+  assert.equal(outstandingOn(result, structures[2], "B"), null)
 })
 
-test("earlier years appear only when the learner has payments in them", () => {
-  assert.equal(buildFeeStatement({ classId: "A", structures, payments: [], now }).lines.some((line) => line.structureId === "old"), false)
-  assert.equal(buildFeeStatement({ classId: "A", structures, payments: [paid("old", 1000)], now }).lines.find((line) => line.structureId === "old").balance, 6000)
+test("years from before class history appear only when the learner has payments in them", () => {
+  assert.equal(statement({ classId: "A", structures, payments: [], now }).lines.some((line) => line.structureId === "old"), false)
+  assert.equal(statement({ classId: "A", structures, payments: [paid("old", 1000)], now }).lines.find((line) => line.structureId === "old").balance, 6000)
+})
+
+const nextYear = [...structures, plan("a27", "A", "Term 1", 11000, "2027-02-01", "2027"), plan("b27", "B", "Term 1", 13000, "2027-02-01", "2027")]
+const owed = (input) => statement({ classId: "B", structures: nextYear, payments: [], currentYear: "2027", now: new Date("2027-01-15"), ...input }).lines.map((line) => [line.structureId, line.balance])
+
+test("unpaid fees carry into the new year on the class the learner was in then", () => {
+  const promoted = history({ classChanges: [{ classId: "A", leftAt: new Date("2027-01-04") }] })
+  assert.deepEqual(owed({ history: promoted }), [["a1", 10000], ["a2", 8000], ["b27", 13000]])
+  assert.deepEqual(owed({ history: promoted, payments: [paid("a1", 10000), paid("a2", 1)] }), [["a1", 0], ["a2", 7999], ["b27", 13000]])
+  assert.equal(statement({ classId: "B", structures: nextYear, payments: [], currentYear: "2027", history: promoted, now }).broughtForward, 18000)
+  // Two promotions later the first class still answers for 2026.
+  const twice = history({ classChanges: [{ classId: "C", leftAt: new Date("2028-01-04") }, { classId: "A", leftAt: new Date("2027-01-04") }] })
+  assert.deepEqual(owed({ history: twice }).slice(0, 2), [["a1", 10000], ["a2", 8000]])
+  // Promoted in December, after 2027 was made current but before the last 2026 plan is due.
+  const lateDue = [...nextYear, plan("a3", "A", "Term 3", 6000, "2026-12-30")]
+  const early = (duringYear) => history({ classChanges: [{ classId: "A", leftAt: new Date("2026-12-24"), duringYear }] })
+  assert.deepEqual(owed({ structures: lateDue, history: early("2027") }), [["a1", 10000], ["a2", 8000], ["a3", 6000], ["b27", 13000]])
+  assert.deepEqual(owed({ structures: lateDue, history: early("2026") }), [["b1", 12000], ["b2", 9000], ["b27", 13000]])
+  // A move during 2026, before its last plan was due, is billed the same way it was at the time.
+  assert.deepEqual(owed({ history: history({ classChanges: [{ classId: "A", leftAt: new Date("2026-03-01") }] }) }).slice(0, 2), [["b1", 12000], ["b2", 9000]])
+})
+
+test("arrears survive a new year with no plans yet, but newcomers do not inherit them", () => {
+  const promoted = history({ classChanges: [{ classId: "A", leftAt: new Date("2027-01-04") }] })
+  assert.deepEqual(owed({ structures, history: promoted }), [["a1", 10000], ["a2", 8000]])
+  assert.deepEqual(owed({ currentYear: null, history: promoted }), [["a1", 10000], ["a2", 8000], ["b27", 13000]])
+  assert.deepEqual(owed({ history: history({ joinedAt: new Date("2027-01-10") }) }), [["b27", 13000]])
+  const yearEnds = [{ name: "2026", endsOn: new Date("2026-11-20") }]
+  assert.deepEqual(owed({ history: history({ joinedAt: new Date("2026-12-05"), yearEnds }) }), [["b27", 13000]])
+  // While 2026 is still current, 2027 plans are not billed.
+  assert.deepEqual(owed({ currentYear: "2026" }), [["b1", 12000], ["b2", 9000]])
 })
 
 const days = (statuses) => statuses.map((status, index) => ({ status, date: new Date(Date.UTC(2026, 2, 20 - index)) }))

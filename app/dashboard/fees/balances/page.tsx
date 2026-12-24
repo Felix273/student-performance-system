@@ -35,6 +35,7 @@ export default async function FeeBalancesPage() {
         paid: statement.paid,
         balance: statement.balance,
         overdue: statement.overdue,
+        broughtForward: statement.broughtForward,
         reachable: guardianPhones(student).length > 0,
       }]
     })
@@ -45,7 +46,7 @@ export default async function FeeBalancesPage() {
       <section className="border-b border-[#e0e2e8] pb-8">
         <Link href="/dashboard/fees" className="text-xs font-medium text-[#4262ff]">← Fees</Link>
         <h1 className="mt-5 text-4xl font-medium tracking-[-.055em] text-[#1c1c1e] sm:text-5xl">Fee balances</h1>
-        <p className="mt-3 max-w-2xl text-sm leading-6 text-[#6b6f7e]">Every learner who still owes fees, with the largest overdue amounts first. Balances cover all plans set for this academic year. Unpaid fees from an earlier year appear only for learners who paid something towards that term.</p>
+        <p className="mt-3 max-w-2xl text-sm leading-6 text-[#6b6f7e]">Every learner who still owes fees, with the largest overdue amounts first. Balances cover all plans set for this academic year. Unpaid fees from earlier years, starting with 2026, are carried over.</p>
       </section>
       <BalancesClient rows={rows} learners={students.length} gatewayMode={smsGatewayMode()} />
     </div>

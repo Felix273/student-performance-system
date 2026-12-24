@@ -36,6 +36,7 @@ export type PlatformAuditAction =
   | "school.data_exported"
   | "student.deleted"
   | "students.moved"
+  | "scores.imported"
   | "assessment.deleted"
   | "fee_payment.voided"
 

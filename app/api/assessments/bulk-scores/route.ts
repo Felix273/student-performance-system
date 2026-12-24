@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth-config"
 import { prisma } from "@/lib/prisma"
-import { canEditAssessment } from "@/lib/authorization"
+import { canImportScores } from "@/lib/authorization"
+import { clientIp, recordPlatformEvent } from "@/lib/platform/audit"
 import { parseScore } from "@/lib/scores"
 
 export async function POST(request: NextRequest) {
@@ -13,7 +14,7 @@ export async function POST(request: NextRequest) {
 
     const assessment = await prisma.assessment.findUnique({ where: { id: assessmentId }, select: { id: true, schoolId: true, classId: true, subjectId: true, maxScore: true } })
     if (!assessment) return NextResponse.json({ error: "Assessment not found" }, { status: 404 })
-    const access = await canEditAssessment(session, assessment)
+    const access = await canImportScores(session, assessment)
     if (!access.ok) return access.response
 
     const admissionNumbers = scores.map((item: { admissionNo?: string }) => String(item.admissionNo || "").trim()).filter(Boolean)
@@ -41,6 +42,9 @@ export async function POST(request: NextRequest) {
         update: { score: item.score },
         create: { studentId: item.studentId, assessmentId, score: item.score },
       })))
+    }
+    if (valid.length && access.role === "SCHOOL_ADMIN") {
+      await recordPlatformEvent({ actor: access.user, action: "scores.imported", targetType: "Assessment", targetId: assessmentId, schoolId: assessment.schoolId, metadata: { count: valid.length }, ip: clientIp(request.headers) })
     }
     return NextResponse.json({ message: failed.length ? "Bulk score upload completed with errors" : "Bulk score upload completed", processed: valid.length, failed }, { status: failed.length ? 207 : 200 })
   } catch (error) {

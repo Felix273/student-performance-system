@@ -2,26 +2,42 @@ import type { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { buildFeeStatement, type FeeStatement } from "@/lib/fees/statement"
 
+/** The learner fields a statement is built from, besides their payments. */
+export const statementStudentSelect = { classId: true, createdAt: true, classHistory: { select: { classId: true, leftAt: true, duringYear: true } } } as const
+export const academicYearSelect = { name: true, endsOn: true, isCurrent: true } as const
+
+type StatementStudent = Prisma.StudentGetPayload<{ select: typeof statementStudentSelect }>
+type SchoolYear = Prisma.AcademicYearGetPayload<{ select: typeof academicYearSelect }>
+
+/** Shared by every reader, so the payment API and the screens cannot disagree. */
+export function statementBasis(student: StatementStudent, years: SchoolYear[]) {
+  return {
+    classId: student.classId,
+    history: { joinedAt: student.createdAt, classChanges: student.classHistory, yearEnds: years },
+    currentYear: years.find((year) => year.isCurrent)?.name,
+  }
+}
+
 const structureSelect = { id: true, classId: true, term: true, academicYear: true, totalAmount: true, dueDate: true } as const
 
 /** Fee statements for any set of a single school's learners, in a fixed number of queries. */
 export async function loadFeeStatements(schoolId: string, where: Prisma.StudentWhereInput = {}, now = new Date()) {
-  const [students, structures, currentYear] = await Promise.all([
+  const [students, structures, years] = await Promise.all([
     prisma.student.findMany({
       where: { AND: [where, { schoolId }] },
       select: {
         id: true,
-        classId: true,
+        ...statementStudentSelect,
         feePayments: { where: { status: "COMPLETED" }, select: { feeStructureId: true, amountPaid: true, status: true } },
       },
     }),
     prisma.feeStructure.findMany({ where: { schoolId }, select: structureSelect }),
-    prisma.academicYear.findFirst({ where: { schoolId, isCurrent: true }, select: { name: true } }),
+    prisma.academicYear.findMany({ where: { schoolId }, select: academicYearSelect }),
   ])
   return new Map<string, FeeStatement>(
     students.map((student) => [
       student.id,
-      buildFeeStatement({ classId: student.classId, structures, payments: student.feePayments, currentYear: currentYear?.name, now }),
+      buildFeeStatement({ ...statementBasis(student, years), structures, payments: student.feePayments, now }),
     ]),
   )
 }

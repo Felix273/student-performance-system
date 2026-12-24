@@ -5,7 +5,7 @@ import Link from "next/link"
 import { downloadCsv } from "@/lib/csv"
 import StatCard from "@/components/ui/StatCard"
 
-type Row = { id: string; name: string; admissionNo: string; classId: string; className: string; charged: number; paid: number; balance: number; overdue: number; reachable: boolean }
+type Row = { id: string; name: string; admissionNo: string; classId: string; className: string; charged: number; paid: number; balance: number; overdue: number; broughtForward: number; reachable: boolean }
 type Summary = { sent: number; simulated: number; failed: number; noBalance: number; noPhone: string[] }
 
 const money = (value: number) => `KES ${value.toLocaleString("en-KE", { maximumFractionDigits: 2 })}`
@@ -80,8 +80,8 @@ export default function BalancesClient({ rows, learners, gatewayMode }: { rows: 
   }
 
   const exportCsv = () => downloadCsv("fee-balances.csv", [
-    ["Admission no.", "Learner", "Class", "Charged", "Paid", "Balance", "Overdue"],
-    ...visible.map((row) => [row.admissionNo, row.name, row.className, row.charged, row.paid, row.balance, row.overdue]),
+    ["Admission no.", "Learner", "Class", "Charged", "Paid", "Balance", "Overdue", "From earlier years"],
+    ...visible.map((row) => [row.admissionNo, row.name, row.className, row.charged, row.paid, row.balance, row.overdue, row.broughtForward]),
   ])
 
   return (
@@ -127,14 +127,14 @@ export default function BalancesClient({ rows, learners, gatewayMode }: { rows: 
                     <td className="px-4 py-3.5 text-[#555a6a]">{row.className}</td>
                     <td className="px-4 py-3.5 text-right font-mono">{money(row.charged)}</td>
                     <td className="px-4 py-3.5 text-right font-mono">{money(row.paid)}</td>
-                    <td className="px-4 py-3.5 text-right font-mono font-semibold">{money(row.balance)}</td>
+                    <td className="px-4 py-3.5 text-right font-mono font-semibold">{money(row.balance)}{row.broughtForward > 0 && <span className="block font-sans text-xs font-normal text-[#6b6f7e]">{money(row.broughtForward)} from earlier years</span>}</td>
                     <td className="px-5 py-3.5 text-right font-mono text-[#a33a3a]">{row.overdue ? money(row.overdue) : "—"}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        ) : <p className="px-6 py-16 text-center text-sm text-[#6b6f7e]">{rows.length ? "No learners match these filters." : "Nobody owes fees on the plans set for this year."}</p>}
+        ) : <p className="px-6 py-16 text-center text-sm text-[#6b6f7e]">{rows.length ? "No learners match these filters." : "Nobody owes fees."}</p>}
       </section>
     </>
   )

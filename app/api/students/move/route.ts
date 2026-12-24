@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth-config"
 import { prisma } from "@/lib/prisma"
 import { requireRole } from "@/lib/authorization"
+import { changeClass } from "@/lib/students/changeClass"
 import { clientIp, recordPlatformEvent } from "@/lib/platform/audit"
 
 /** Moves some or all learners of one class into another, e.g. at year-end promotion. */
@@ -20,10 +21,8 @@ export async function POST(request: NextRequest) {
     const classes = await prisma.class.count({ where: { id: { in: [fromClassId, toClassId] }, schoolId } })
     if (classes !== 2) return NextResponse.json({ error: "Class not found in your school" }, { status: 404 })
 
-    const { count } = await prisma.student.updateMany({
-      where: { id: { in: body.studentIds.map(String) }, classId: fromClassId, schoolId },
-      data: { classId: toClassId },
-    })
+    const studentIds: string[] = body.studentIds.map(String)
+    const count = await prisma.$transaction((tx) => changeClass(tx, { schoolId, studentIds, fromClassId, toClassId }))
     await recordPlatformEvent({ actor: access.user, action: "students.moved", targetType: "Class", targetId: toClassId, schoolId, metadata: { fromClassId, count }, ip: clientIp(request.headers) })
     return NextResponse.json({ moved: count })
   } catch (error) {

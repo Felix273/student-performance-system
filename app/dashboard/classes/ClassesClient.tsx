@@ -95,6 +95,7 @@ export default function ClassesClient({ classes }: { classes: ClassRow[] }) {
           <form onSubmit={move} className="flex max-h-[90vh] w-full max-w-lg flex-col rounded-[24px] bg-white p-6 shadow-2xl">
             <h2 className="text-lg font-semibold text-[#1c1c1e]">Move learners from {moving.from.name}</h2>
             <p className="mt-1 text-xs leading-5 text-[#6b6f7e]">Results, attendance and payments stay with each learner. From now on they are billed on the new class&apos;s fee plans, except for terms they have already paid towards.</p>
+            <p className="mt-2 text-xs font-medium leading-5 text-[#746019]">Promoting learners at year end? Make the new academic year current in School Settings first, so this year&apos;s unpaid fees stay on their old class.</p>
             <label className="mt-4 text-xs font-semibold text-[#4f5664]">Move to
               <select autoFocus required value={moving.to} onChange={(event) => setMoving({ ...moving, to: event.target.value })} className={`mt-1.5 ${field}`}>
                 <option value="">Choose a class</option>

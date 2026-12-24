@@ -51,7 +51,9 @@ Open [http://localhost:3000](http://localhost:3000) and sign in at `/login`.
 - **Parent** — their own children's results, attendance, fee statements and receipts, plus a choice of alerts.
 - **Super admin** — schools, billing, support and operators. Requires two-factor sign-in.
 
-Learner support uses fixed rules (absences, low averages, falling results), and shows the reason for each flag. Fee balances cover every plan set for the current academic year, including terms not yet due. Unpaid fees from an earlier year are included only for learners who paid something towards that term, because class history is not stored.
+Learner support uses fixed rules (absences, low averages, falling results), and shows the reason for each flag. Fee balances cover every plan set for the current academic year, including terms not yet due. Unpaid fees from earlier years carry over on the class the learner was in at the time. This starts with 2026, because class changes were not recorded before then; older plans appear only for learners who paid towards them. Change a learner's class only through `changeClass()` in `lib/students/changeClass.ts`, which records the class they left.
+
+At the end of a year, make the new academic year current **before** moving learners to their next class. Until then they are billed on the new class's plans for the old year.
 
 ## Quality checks
 

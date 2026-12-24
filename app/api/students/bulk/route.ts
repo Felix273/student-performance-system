@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth-config"
 import { prisma } from "@/lib/prisma"
 import { requireRole } from "@/lib/authorization"
+import { changeClass } from "@/lib/students/changeClass"
 import { normalizeKenyanPhone } from "@/lib/sms/phoneUtils"
 import { checkSchoolCapacity } from "@/lib/platform/subscriptions"
 
@@ -87,14 +88,16 @@ export async function POST(request: NextRequest) {
 
         if (existing) {
           // Update existing student
-          await prisma.student.update({
-            where: { id: existing.id },
-            data: {
-              name: student.name,
-              classId: classData.id,
-              // A blank column must not erase a number already on file.
-              ...(parentPhone ? { parentPhone } : {})
-            }
+          await prisma.$transaction(async (tx) => {
+            await changeClass(tx, { schoolId: finalSchoolId, studentIds: [existing.id], toClassId: classData.id })
+            await tx.student.update({
+              where: { id: existing.id },
+              data: {
+                name: student.name,
+                // A blank column must not erase a number already on file.
+                ...(parentPhone ? { parentPhone } : {})
+              }
+            })
           })
           results.updated++
         } else {

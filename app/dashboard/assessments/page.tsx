@@ -59,6 +59,7 @@ export default async function AssessmentsPage() {
         </div>
 
         <div className="flex flex-wrap gap-2.5">
+          <Link href="/dashboard/bulk-upload?tab=scores" className="miro-pill inline-flex items-center border border-[#e0e2e8] bg-white px-4 py-2.5 text-xs font-semibold text-[#1c1c1e] transition hover:bg-[#f7f8fa]">Import scores</Link>
           {isSchoolAdmin && (
             <Link
               href="/dashboard/assessments/moderation"

@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth-config"
 import { prisma } from "@/lib/prisma"
 import { requireRole } from "@/lib/authorization"
 import { runAfterResponse } from "@/lib/background"
+import { academicYearSelect, statementBasis, statementStudentSelect } from "@/lib/fees/ledger"
 import { buildFeeStatement, outstandingOn, roundMoney } from "@/lib/fees/statement"
 import { automaticSmsEnabled, guardianContactSelect, guardianPhones } from "@/lib/sms/recipients"
 import { sendSms } from "@/lib/sms/smsService"
@@ -99,20 +100,22 @@ export async function POST(request: NextRequest) {
     const outcome = await prisma.$transaction(async (tx) => {
       // Serialises payments for one learner so two clerks cannot both spend the same balance.
       await tx.$queryRaw`SELECT "id" FROM "Student" WHERE "id" = ${studentId} AND "schoolId" = ${schoolId} FOR UPDATE`
+      // Stops the plan being changed to another class or term while this payment is recorded.
+      await tx.$queryRaw`SELECT "id" FROM "FeeStructure" WHERE "id" = ${feeStructureId} AND "schoolId" = ${schoolId} FOR SHARE`
 
-      const [structures, student, currentYear] = await Promise.all([
+      const [structures, student, years] = await Promise.all([
         tx.feeStructure.findMany({ where: { schoolId }, select: { id: true, classId: true, term: true, academicYear: true, totalAmount: true, dueDate: true } }),
         tx.student.findFirst({
           where: { id: studentId, schoolId },
-          select: { name: true, admissionNo: true, classId: true, school: { select: { name: true } }, ...guardianContactSelect, feePayments: { select: { feeStructureId: true, amountPaid: true, status: true, transactionId: true } } },
+          select: { name: true, admissionNo: true, ...statementStudentSelect, school: { select: { name: true } }, ...guardianContactSelect, feePayments: { select: { feeStructureId: true, amountPaid: true, status: true, transactionId: true } } },
         }),
-        tx.academicYear.findFirst({ where: { schoolId, isCurrent: true }, select: { name: true } }),
+        tx.academicYear.findMany({ where: { schoolId }, select: academicYearSelect }),
       ])
       const structure = structures.find((item) => item.id === feeStructureId)
       if (!structure) return { error: "Fee structure not found in this school", code: 404 as const }
       if (!student) return { error: "Student not found in this school", code: 404 as const }
 
-      const statement = buildFeeStatement({ classId: student.classId, structures, payments: student.feePayments, currentYear: currentYear?.name })
+      const statement = buildFeeStatement({ ...statementBasis(student, years), structures, payments: student.feePayments })
       const outstanding = outstandingOn(statement, structure, student.classId)
       if (outstanding === null) {
         return { error: "This learner is not billed on that fee plan. Choose the plan for their class, or the one they have already paid against this term.", code: 400 as const }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth-config"
 import { prisma } from "@/lib/prisma"
 import { requireRole } from "@/lib/authorization"
+import { changeClass } from "@/lib/students/changeClass"
 import { clientIp, recordPlatformEvent } from "@/lib/platform/audit"
 import { isUniqueViolation } from "@/lib/prismaErrors"
 import { normalizeKenyanPhone } from "@/lib/sms/phoneUtils"
@@ -18,7 +19,7 @@ export async function PATCH(request: NextRequest, { params }: Context) {
     if (!student) return NextResponse.json({ error: "Student not found" }, { status: 404 })
 
     const body = await request.json().catch(() => null)
-    const data: { name?: string; admissionNo?: string; classId?: string; parentPhone?: string | null } = {}
+    const data: { name?: string; admissionNo?: string; parentPhone?: string | null } = {}
     if (body?.name !== undefined) {
       data.name = String(body.name).trim()
       if (data.name.length < 2 || data.name.length > 120) return NextResponse.json({ error: "Name must be between 2 and 120 characters" }, { status: 400 })
@@ -31,14 +32,18 @@ export async function PATCH(request: NextRequest, { params }: Context) {
       data.parentPhone = body.parentPhone ? normalizeKenyanPhone(String(body.parentPhone)) : null
       if (body.parentPhone && !data.parentPhone) return NextResponse.json({ error: "Enter a valid guardian phone number, for example 0712345678" }, { status: 400 })
     }
+    let toClassId: string | undefined
     if (body?.classId !== undefined) {
       const target = await prisma.class.findFirst({ where: { id: String(body.classId), schoolId }, select: { id: true } })
       if (!target) return NextResponse.json({ error: "Class does not belong to your school" }, { status: 400 })
-      data.classId = target.id
+      toClassId = target.id
     }
-    if (!Object.keys(data).length) return NextResponse.json({ error: "Nothing to update" }, { status: 400 })
+    if (!Object.keys(data).length && !toClassId) return NextResponse.json({ error: "Nothing to update" }, { status: 400 })
 
-    const updated = await prisma.student.update({ where: { id }, data, select: { id: true, name: true, admissionNo: true, parentPhone: true, class: { select: { id: true, name: true, grade: true } } } })
+    const updated = await prisma.$transaction(async (tx) => {
+      if (toClassId) await changeClass(tx, { schoolId, studentIds: [id], toClassId })
+      return tx.student.update({ where: { id }, data, select: { id: true, name: true, admissionNo: true, parentPhone: true, class: { select: { id: true, name: true, grade: true } } } })
+    })
     return NextResponse.json(updated)
   } catch (error) {
     if (isUniqueViolation(error)) return NextResponse.json({ error: "That admission number is already in use" }, { status: 409 })

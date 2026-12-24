@@ -28,8 +28,11 @@ test("day-to-day school operations stay correct and inside one school", { skip }
   const schoolClass = load("app/api/classes/[id]/route.ts")
   const assessment = load("app/api/assessments/[id]/route.ts")
   const results = load("app/api/assessments/[id]/results/route.ts")
+  const feePlan = load("app/api/fees/structures/[id]/route.ts")
+  const importLearners = load("app/api/students/bulk/route.ts")
   const bulkScores = load("app/api/assessments/bulk-scores/route.ts")
   const academicYears = load("app/api/settings/academic-years/route.ts")
+  const { createTrialSubscription } = load("lib/platform/subscriptions.ts")
   const { loadFeeStatements } = load("lib/fees/ledger.ts")
   const { localDateString } = load("lib/dates.ts")
 
@@ -210,6 +213,49 @@ test("day-to-day school operations stay correct and inside one school", { skip }
       assert.equal(await saved(), 0, "a real zero is still a score")
       assert.equal((await upload("8.5")).status, 200)
       assert.equal(await saved(), 8.5)
+    })
+
+    await t.test("admins and the right teachers can import scores, nobody else", async () => {
+      const send = async (account, quiz) => { signIn(account); return read(await bulkScores.POST(request("/x", { body: { assessmentId: quiz.id, scores: [{ admissionNo: "001", score: 7 }] } }))) }
+      assert.deepEqual([(await send(b.admin, b.quiz)).body.processed, (await send(b.teacher, b.quiz)).body.processed], [1, 1])
+      assert.equal((await send(a.admin, b.quiz)).status, 403)
+      assert.equal((await send(a.teacher, b.quiz)).status, 403)
+      assert.equal((await send(b.parent, b.quiz)).status, 403)
+    })
+
+    await t.test("a plan with payments keeps its class, term and year", async () => {
+      signIn(b.admin)
+      const base = { classId: b.classA.id, term: "Term 1", academicYear: "2026", tuitionFee: 1000, labFee: 0, libraryFee: 0, sportsFee: 0, examFee: 0, otherFees: 0, dueDate: "2026-02-01" }
+      const edit = async (changes) => (await feePlan.PUT(request("/x", { body: { ...base, ...changes } }), withId(b.plan.id))).status
+      assert.equal(await edit({ term: "Term 2" }), 200)
+      assert.equal(await edit({}), 200)
+      const paid = await read(await payments.POST(request("/x", { body: { feeStructureId: b.plan.id, studentId: b.learner.id, amountPaid: 100, paymentMethod: "CASH", paymentDate: today } })))
+      assert.equal(paid.status, 201)
+      for (const change of [{ term: "Term 2" }, { academicYear: "2027" }, { classId: b.classB.id }]) assert.equal(await edit(change), 409)
+      assert.equal(await edit({ tuitionFee: 1200, dueDate: "2026-02-10" }), 200)
+    })
+
+    await t.test("every way of changing class keeps last year's unpaid fees on the old class", async () => {
+      const c = await tenant("c")
+      await createTrialSubscription(c.school.id)
+      signIn(c.admin)
+      const learners = [c.learner]
+      for (const n of ["002", "003"]) learners.push(await prisma.student.create({ data: { name: `Learner ${n}`, admissionNo: n, classId: c.classA.id, schoolId: c.school.id } }))
+      await prisma.feeStructure.create({ data: { schoolId: c.school.id, classId: c.classB.id, term: "Term 1", academicYear: "2026", tuitionFee: 5000, totalAmount: 5000, dueDate: new Date("2026-02-01") } })
+      await prisma.feeStructure.update({ where: { id: c.plan.id }, data: { dueDate: new Date("2099-01-01") } })
+      const next = await prisma.feeStructure.create({ data: { schoolId: c.school.id, classId: c.classB.id, term: "Term 1", academicYear: "2027", tuitionFee: 2000, totalAmount: 2000, dueDate: new Date("2099-02-01") } })
+      await prisma.academicYear.create({ data: { schoolId: c.school.id, name: "2027", startsOn: new Date("2027-01-01"), endsOn: new Date("2027-11-20"), isCurrent: true } })
+      assert.equal((await move.POST(request("/x", { body: { fromClassId: c.classA.id, toClassId: c.classB.id, studentIds: [learners[0].id] } }))).status, 200)
+      assert.equal((await student.PATCH(request("/x", { body: { classId: c.classB.id } }), withId(learners[1].id))).status, 200)
+      assert.equal((await importLearners.POST(request("/x", { body: { students: [{ name: "Learner 003", admissionNo: "003", className: "B", grade: "4" }] } }))).status, 201)
+      const statements = await loadFeeStatements(c.school.id)
+      for (const learner of learners) assert.deepEqual(statements.get(learner.id).lines.map((line) => [line.structureId, line.balance]), [[c.plan.id, 1000], [next.id, 2000]])
+      // Saving without a class change adds no history.
+      await student.PATCH(request("/x", { body: { classId: c.classB.id, name: "Same class" } }), withId(learners[1].id))
+      assert.equal(await prisma.studentClassHistory.count({ where: { studentId: learners[1].id } }), 1)
+      // The payment API accepts the arrears, up to what is owed.
+      const settle = async (amountPaid) => (await payments.POST(request("/x", { body: { feeStructureId: c.plan.id, studentId: learners[0].id, amountPaid, paymentMethod: "CASH", paymentDate: today } }))).status
+      assert.deepEqual([await settle(1001), await settle(1000)], [400, 201])
     })
 
     await t.test("academic years: only the school's own terms change, and a failed save changes nothing", async () => {
