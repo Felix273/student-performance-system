@@ -2,6 +2,8 @@ import Link from "next/link"
 import { redirect } from "next/navigation"
 import { auth } from "@/lib/auth-config"
 import { prisma } from "@/lib/prisma"
+import { loadFeeStatements, totalStatements } from "@/lib/fees/ledger"
+import { localDateString } from "@/lib/dates"
 import PaymentWorkspace from "./PaymentWorkspace"
 
 export const metadata = {
@@ -15,10 +17,10 @@ export default async function FeePaymentsPage() {
   const schoolId = session.user.schoolId
   if (!schoolId) redirect("/dashboard")
 
-  const [school, structures, students, payments] = await Promise.all([
+  const [school, structures, students, payments, statements] = await Promise.all([
     prisma.school.findUnique({
       where: { id: schoolId },
-      select: { id: true, name: true, logoUrl: true, county: true, contactPhone: true, contactEmail: true },
+      select: { id: true, name: true, logoUrl: true, county: true, contactPhone: true, contactEmail: true, timezone: true },
     }),
     prisma.feeStructure.findMany({
       where: { schoolId },
@@ -54,13 +56,12 @@ export default async function FeePaymentsPage() {
         },
       },
       orderBy: [{ paymentDate: "desc" }, { createdAt: "desc" }],
-      take: 60,
+      take: 200,
     }),
+    loadFeeStatements(schoolId),
   ])
 
-  const completed = payments
-    .filter((payment) => payment.status === "COMPLETED")
-    .reduce((sum, payment) => sum + payment.amountPaid, 0)
+  const totals = totalStatements(statements.values())
 
   return (
     <div className="space-y-10 animate-fade-in">
@@ -90,13 +91,13 @@ export default async function FeePaymentsPage() {
       <section className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-[20px] bg-[#c3faf5] p-5">
           <p className="text-[11px] font-semibold uppercase tracking-[.16em] text-[#187574]">Total Collected</p>
-          <p className="mt-4 font-mono text-3xl font-medium text-[#187574]">KES {completed.toLocaleString()}</p>
-          <p className="mt-2 text-xs text-[#555a6a]">From latest recorded ledger</p>
+          <p className="mt-4 font-mono text-3xl font-medium text-[#187574]">KES {totals.paid.toLocaleString()}</p>
+          <p className="mt-2 text-xs text-[#555a6a]">All completed payments</p>
         </div>
         <div className="rounded-[20px] bg-[#e7edff] p-5">
-          <p className="text-[11px] font-semibold uppercase tracking-[.16em] text-[#4262ff]">Fee Plans</p>
-          <p className="mt-4 font-mono text-4xl font-medium text-[#4262ff]">{structures.length}</p>
-          <p className="mt-2 text-xs text-[#555a6a]">Configured fee structures</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[.16em] text-[#4262ff]">Outstanding</p>
+          <p className="mt-4 font-mono text-3xl font-medium text-[#4262ff]">KES {totals.balance.toLocaleString()}</p>
+          <p className="mt-2 text-xs text-[#555a6a]"><Link href="/dashboard/fees/balances" className="font-semibold text-[#4262ff]">{totals.owing} learner(s) owing →</Link></p>
         </div>
         <div className="rounded-[20px] bg-[#fff4c4] p-5">
           <p className="text-[11px] font-semibold uppercase tracking-[.16em] text-[#746019]">Learners</p>
@@ -109,7 +110,9 @@ export default async function FeePaymentsPage() {
         school={school}
         structures={structures}
         students={students}
-        initialPayments={payments.map((p) => ({
+        today={localDateString(school?.timezone)}
+        statements={Object.fromEntries([...statements].map(([id, { lines }]) => [id, lines.map(({ structureId, term, academicYear, charged, paid, balance }) => ({ structureId, term, academicYear, charged, paid, balance }))]))}
+        payments={payments.map((p) => ({
           ...p,
           paymentDate: p.paymentDate.toISOString(),
         }))}

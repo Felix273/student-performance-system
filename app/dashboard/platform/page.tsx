@@ -1,5 +1,6 @@
 import { auth } from "@/lib/auth-config"
 import { redirect } from "next/navigation"
+import { cloudflareContext } from "@/lib/cloudflare"
 import { prisma } from "@/lib/prisma"
 import Link from "next/link"
 import { loadReadinessPeopleCounts, scoreReadiness } from "@/lib/platform/readiness"
@@ -44,12 +45,13 @@ export default async function PlatformOperationsPage() {
   } catch {
     databaseHealthy = false
   }
+  const cloudflareVersion = cloudflareContext()?.env.CF_VERSION_METADATA?.id
   const systemHealth = {
     database: databaseHealthy,
     email: isEmailDeliveryConfigured(),
     ai: Boolean(process.env.ANTHROPIC_API_KEY?.trim()),
-    version: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) || process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA?.slice(0, 7) || "local",
-    deployment: process.env.VERCEL_DEPLOYMENT_ID?.slice(-12) || "local",
+    version: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) || process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA?.slice(0, 7) || cloudflareVersion?.slice(0, 8) || "local",
+    deployment: process.env.VERCEL_DEPLOYMENT_ID?.slice(-12) || (cloudflareVersion ? "cloudflare" : "local"),
   }
   const readinessLabels = ["School administrator", "Administrator signed in", "Academic year", "Classes", "Subjects", "Teachers assigned", "Curriculum", "Timetable"]
 

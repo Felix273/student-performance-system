@@ -1,6 +1,7 @@
 require("dotenv").config({ quiet: true })
 
 const { PrismaClient } = require("@prisma/client")
+const { PrismaPg } = require("@prisma/adapter-pg")
 const bcrypt = require("bcryptjs")
 const crypto = require("node:crypto")
 const fs = require("node:fs")
@@ -241,7 +242,7 @@ async function rebuild(tx, cbcVersionId, staff, hashes) {
 
 async function main() {
   const target = databaseTarget()
-  const db = new PrismaClient()
+  const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) })
   let credentialsFile
   try {
     const before = await snapshot(db)

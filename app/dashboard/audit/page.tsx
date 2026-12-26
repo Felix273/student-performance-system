@@ -38,6 +38,10 @@ const LABELS: Record<string, string> = {
   "school.data_request_created": "School data request created",
   "school.data_request_reviewed": "School data request reviewed",
   "school.data_exported": "School data exported",
+  "student.deleted": "Learner record deleted",
+  "students.moved": "Learners moved between classes",
+  "assessment.deleted": "Assessment deleted",
+  "fee_payment.voided": "Fee payment voided",
 }
 const GROUPS: Record<string, string[]> = {
   all: [],

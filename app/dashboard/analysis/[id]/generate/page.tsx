@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth-config"
 import { redirect } from "next/navigation"
 import { prisma } from "@/lib/prisma"
+import { canAccessStudent } from "@/lib/authorization"
 import Link from "next/link"
 import GenerateAnalysisForm from "./GenerateAnalysisForm"
 
@@ -19,6 +20,8 @@ export default async function GenerateAnalysisPage({
   }
 
   const { id } = await params
+  const access = await canAccessStudent(session, id)
+  if (!access.ok) redirect("/dashboard")
 
   const student = await prisma.student.findUnique({
     where: { id },

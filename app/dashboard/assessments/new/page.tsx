@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
+import { useRefresh } from "@/lib/hooks/useRefresh"
 
 interface Class {
   id: string
@@ -17,6 +18,7 @@ interface Subject {
 
 export default function NewAssessmentPage() {
   const router = useRouter()
+  const { navigate } = useRefresh()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
   const [classes, setClasses] = useState<Class[]>([])
@@ -162,8 +164,7 @@ export default function NewAssessmentPage() {
         throw new Error(data.error || "Failed to create assessment")
       }
 
-      router.push(userRole === "TEACHER" ? `/dashboard/assessments/${data.id}/record` : "/dashboard/assessments")
-      router.refresh()
+      navigate(userRole === "TEACHER" ? `/dashboard/assessments/${data.id}/record` : "/dashboard/assessments")
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create assessment")
     } finally {

@@ -1,12 +1,12 @@
 "use client"
 
-import { useRouter } from "next/navigation"
+import { useRefresh } from "@/lib/hooks/useRefresh"
 import { useState } from "react"
 
 type RequestItem = { id: string; schoolId: string; requestType: string; status: string; reason: string | null; reviewNotes: string | null; createdAt: string; school: { id: string; name: string; domain: string }; requestedBy: { name: string; email: string } | null }
 
 export default function DataRequestManager({ requests }: { requests: RequestItem[] }) {
-  const router = useRouter()
+  const { refresh } = useRefresh()
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [legalReviewed, setLegalReviewed] = useState<Record<string, boolean>>({})
   const [busy, setBusy] = useState("")
@@ -19,7 +19,7 @@ export default function DataRequestManager({ requests }: { requests: RequestItem
     const data = await response?.json().catch(() => ({}))
     setBusy("")
     if (!response?.ok) return setError(data?.error || "Unable to update request")
-    router.refresh()
+    refresh()
   }
 
   return <div className="space-y-4">

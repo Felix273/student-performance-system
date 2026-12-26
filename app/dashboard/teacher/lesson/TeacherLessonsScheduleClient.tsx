@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from "react"
 import Link from "next/link"
+import { gradeLabel } from "@/lib/grade"
 
 type TimetableDay = "MONDAY" | "TUESDAY" | "WEDNESDAY" | "THURSDAY" | "FRIDAY" | "SATURDAY"
 
@@ -226,7 +227,7 @@ export default function TeacherLessonsScheduleClient({
                         <h3 className="text-base font-bold text-[#1c1c1e] truncate">{l.subject.name}</h3>
                       </div>
                       <p className="mt-1 text-xs font-semibold text-slate-600">
-                        {l.class.name} · Grade {l.class.grade}
+                        {l.class.name} · {gradeLabel(l.class.grade)}
                       </p>
                       {isSchoolAdmin && (
                         <p className="mt-0.5 text-[11px] text-[#8e91a0]">Teacher: {l.teacher.name}</p>

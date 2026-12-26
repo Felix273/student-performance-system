@@ -98,6 +98,14 @@ export async function canEditAssessment(session: Session | null, assessment: { s
   return access
 }
 
+/** Score sheets may be imported by the school's admins as well as the teachers who can edit the assessment. */
+export async function canImportScores(session: Session | null, assessment: { schoolId: string; classId: string; subjectId: string }) {
+  const access = requireRole(session, ["SCHOOL_ADMIN", "TEACHER"])
+  if (!access.ok) return access
+  if (access.role === "TEACHER") return canEditAssessment(session, assessment)
+  return assessment.schoolId === access.user.schoolId ? access : { ok: false as const, response: forbidden() }
+}
+
 export async function canAccessStudent(session: Session | null, studentId: string) {
   const result = requireRole(session, ROLES)
   if (!result.ok) return result

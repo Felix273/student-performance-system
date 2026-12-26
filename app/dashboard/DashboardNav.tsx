@@ -61,7 +61,9 @@ const navSections: NavSection[] = [
   {
     header: "People & Enrollment",
     links: [
-      { href: "/dashboard/students", label: "Students", icon: "students", roles: ["SCHOOL_ADMIN"] },
+      { href: "/dashboard/students", label: "Students", icon: "students", roles: ["SCHOOL_ADMIN", "TEACHER"] },
+      { href: "/dashboard/classes", label: "Classes", icon: "schools", roles: ["SCHOOL_ADMIN"] },
+      { href: "/dashboard/support", label: "Learner Support", icon: "insights", roles: ["SCHOOL_ADMIN", "TEACHER"] },
       { href: "/dashboard/users", label: "Staff & Assignments", icon: "users", roles: ["SCHOOL_ADMIN"] },
       { href: "/dashboard/attendance", label: "Attendance", icon: "attendance", roles: ["SCHOOL_ADMIN", "TEACHER"] },
     ],
@@ -83,7 +85,7 @@ const navSections: NavSection[] = [
     header: "Reports & Intelligence",
     links: [
       { href: "/dashboard/reports", label: "Reports & Broadsheets", icon: "reports", roles: ["SCHOOL_ADMIN", "TEACHER"] },
-      { href: "/dashboard/analysis", label: "Insights", icon: "insights", roles: ["SCHOOL_ADMIN", "TEACHER", "PARENT"] },
+      { href: "/dashboard/analysis", label: "Insights", icon: "insights", roles: ["SCHOOL_ADMIN"] },
     ],
   },
 
@@ -286,7 +288,7 @@ export default function DashboardNav({
                 <img src={schoolLogo} alt={schoolName || "School Logo"} className="h-full w-full object-contain" />
               </div>
             ) : (
-              <BrandLogo inverse markSize={36} />
+              <BrandLogo inverse showName={false} markSize={40} />
             )}
             <div className="min-w-0">
               <p className="truncate text-sm font-bold text-white tracking-tight">{schoolName || "StudentOS"}</p>
@@ -334,7 +336,7 @@ export default function DashboardNav({
               <img src={schoolLogo} alt="School Logo" className="h-full w-full object-contain" />
             </div>
           ) : (
-            <BrandLogo compact markSize={32} />
+            <BrandLogo showName={false} markSize={32} />
           )}
           <span className="truncate text-sm font-bold text-slate-900">{schoolName || "StudentOS"}</span>
         </Link>

@@ -1,10 +1,10 @@
 "use client"
 
-import { useRouter } from "next/navigation"
+import { useRefresh } from "@/lib/hooks/useRefresh"
 import { useState } from "react"
 
 export default function CbcStarterButton({ schoolId }: { schoolId: string }) {
-  const router = useRouter()
+  const { refresh } = useRefresh()
   const [year, setYear] = useState(String(new Date().getFullYear()))
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState("")
@@ -22,7 +22,7 @@ export default function CbcStarterButton({ schoolId }: { schoolId: string }) {
       return
     }
     setMessage(`${data.academicYear} created with ${data.termsCreated} terms and ${data.gradesAdded} CBC grades. Review the dates with the school administrator.`)
-    router.refresh()
+    refresh()
   }
 
   return (

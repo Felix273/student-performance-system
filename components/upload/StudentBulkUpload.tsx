@@ -9,7 +9,21 @@ interface ParsedStudent {
   admissionNo: string
   className: string
   grade: string
+  parentPhone: string
 }
+
+const text = (row: Record<string, unknown>, ...keys: string[]) => {
+  for (const key of keys) if (row[key] !== undefined && row[key] !== null && row[key] !== "") return String(row[key]).trim()
+  return ""
+}
+
+const toStudent = (row: Record<string, unknown>): ParsedStudent => ({
+  name: text(row, "name", "Name", "NAME"),
+  admissionNo: text(row, "admissionNo", "Admission No", "admission_no"),
+  className: text(row, "className", "Class Name", "class"),
+  grade: text(row, "grade", "Grade", "GRADE"),
+  parentPhone: text(row, "parentPhone", "Parent Phone", "Guardian Phone", "phone"),
+})
 
 interface Props {
   schoolId: string
@@ -67,12 +81,7 @@ export default function StudentBulkUpload({ schoolId, onUploadComplete }: Props)
           skipEmptyLines: true,
           complete: (results) => {
             try {
-              const students = (results.data as Record<string, unknown>[]).map((row) => ({
-                name: String(row.name || row.Name || row.NAME || ""),
-                admissionNo: String(row.admissionNo || row['Admission No'] || row.admission_no || ""),
-                className: String(row.className || row['Class Name'] || row.class || ""),
-                grade: String(row.grade || row.Grade || row.GRADE || "")
-              }))
+              const students = (results.data as Record<string, unknown>[]).map(toStudent)
               resolve(students)
             } catch {
               reject(new Error("Invalid CSV format"))
@@ -86,12 +95,7 @@ export default function StudentBulkUpload({ schoolId, onUploadComplete }: Props)
         readSheet(file).then((rows) => {
           const headers = (rows[0] || []).map((header) => String(header || "").trim())
           const jsonData = rows.slice(1).map((row) => Object.fromEntries(headers.map((header, index) => [header, row[index]])))
-          const students = jsonData.map((row) => ({
-            name: String(row.name || row.Name || row.NAME || ""),
-            admissionNo: String(row.admissionNo || row['Admission No'] || row.admission_no || ""),
-            className: String(row.className || row['Class Name'] || row.class || ""),
-            grade: String(row.grade || row.Grade || row.GRADE || "")
-          }))
+          const students = jsonData.map(toStudent)
           resolve(students)
         }).catch(() => reject(new Error("Failed to parse XLSX file")))
       } else {
@@ -139,14 +143,14 @@ export default function StudentBulkUpload({ schoolId, onUploadComplete }: Props)
         throw new Error(result.error || "Upload failed")
       }
 
+      if (result.failed?.length) setError(`${result.failed.length} row(s) were not imported:\n${result.failed.slice(0, 10).join("\n")}${result.failed.length > 10 ? `\n...and ${result.failed.length - 10} more` : ""}`)
       setSuccess(`✓ Successfully imported ${result.created} student(s)! ${result.updated > 0 ? `Updated ${result.updated} existing student(s).` : ''}`)
       setFile(null)
       setShowPreview(false)
       setRowCount(0)
       
-      setTimeout(() => {
-        onUploadComplete()
-      }, 2000)
+      // Stay on the page when rows failed, so the reasons can be read.
+      if (!result.failed?.length) setTimeout(onUploadComplete, 2000)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed")
     } finally {
@@ -156,9 +160,9 @@ export default function StudentBulkUpload({ schoolId, onUploadComplete }: Props)
 
   const downloadTemplate = () => {
     const template = [
-      { name: "John Doe", admissionNo: "2024001", className: "Grade 10A", grade: "10" },
-      { name: "Jane Smith", admissionNo: "2024002", className: "Grade 10A", grade: "10" },
-      { name: "Bob Johnson", admissionNo: "2024003", className: "Grade 9B", grade: "9" }
+      { name: "John Doe", admissionNo: "2024001", className: "Grade 10A", grade: "10", parentPhone: "0712345678" },
+      { name: "Jane Smith", admissionNo: "2024002", className: "Grade 10A", grade: "10", parentPhone: "" },
+      { name: "Bob Johnson", admissionNo: "2024003", className: "Grade 9B", grade: "9", parentPhone: "" }
     ]
 
     const csv = Papa.unparse(template)
@@ -214,7 +218,7 @@ export default function StudentBulkUpload({ schoolId, onUploadComplete }: Props)
         <div className="mt-3 flex flex-wrap gap-2">
           {["name", "admissionNo", "className", "grade"].map((column) => <code key={column} className="rounded-md border border-[#e0e2e8] bg-white px-2 py-1 text-xs font-semibold text-[#335452]">{column}</code>)}
         </div>
-        <p className="mt-3 text-xs leading-5 text-[#6b6f7e]">Admission numbers should be unique. Classes will be matched or created during import.</p>
+        <p className="mt-3 text-xs leading-5 text-[#6b6f7e]">Admission numbers should be unique. Classes will be matched or created during import. An optional <code>parentPhone</code> column sets the guardian number for SMS alerts.</p>
       </div>
 
       {showPreview && preview.length > 0 && (

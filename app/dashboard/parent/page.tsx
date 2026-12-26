@@ -2,6 +2,9 @@ import { auth } from "@/lib/auth-config"
 import { redirect } from "next/navigation"
 import { prisma } from "@/lib/prisma"
 import Link from "next/link"
+import { localToday } from "@/lib/dates"
+import { loadFeeStatements } from "@/lib/fees/ledger"
+import type { FeeStatement } from "@/lib/fees/statement"
 
 export const metadata = {
   title: "Parent Portal | Fentech StudentOS",
@@ -15,8 +18,11 @@ export default async function ParentDashboardPage() {
   }
 
   // Get today's normalized date for attendance lookup
-  const todayString = new Date().toISOString().split("T")[0]
-  const todayDate = new Date(`${todayString}T00:00:00.000Z`)
+  const settings = await prisma.school.findUnique({
+    where: { id: session.user.schoolId ?? "" },
+    select: { timezone: true },
+  })
+  const todayDate = localToday(settings?.timezone)
 
   // Get parent's linked children with fees, attendance, and CBC evidence
   const parentStudents = await prisma.parentStudent.findMany({
@@ -26,10 +32,6 @@ export default async function ParentDashboardPage() {
         include: {
           class: true,
           school: { select: { id: true, name: true, logoUrl: true, county: true } },
-          feePayments: {
-            where: { status: "COMPLETED" },
-            select: { amountPaid: true, paymentDate: true },
-          },
           attendance: {
             where: { date: todayDate },
             select: { status: true },
@@ -47,21 +49,19 @@ export default async function ParentDashboardPage() {
     },
   })
 
-  // Fetch active fee structures and full attendance counts for each student
+  // Fee statements and full attendance counts for each learner
   const studentIds = parentStudents.map((ps) => ps.student.id)
-  const classIds = parentStudents.map((ps) => ps.student.classId)
+  const schoolIds = [...new Set(parentStudents.map((ps) => ps.student.schoolId))]
 
-  const [feeStructures, attendanceStats] = await Promise.all([
-    prisma.feeStructure.findMany({
-      where: { classId: { in: classIds } },
-      orderBy: { createdAt: "desc" },
-    }),
+  const [statementsBySchool, attendanceStats] = await Promise.all([
+    Promise.all(schoolIds.map((schoolId) => loadFeeStatements(schoolId, { id: { in: studentIds } }))),
     prisma.attendance.groupBy({
       by: ["studentId", "status"],
       where: { studentId: { in: studentIds } },
       _count: { _all: true },
     }),
   ])
+  const statements = new Map<string, FeeStatement>(statementsBySchool.flatMap((group) => [...group]))
 
   return (
     <div className="space-y-10 animate-fade-in">
@@ -94,11 +94,10 @@ export default async function ParentDashboardPage() {
       <div className="space-y-6">
         {parentStudents.map((ps) => {
           const student = ps.student
-          const structure = feeStructures.find((f) => f.classId === student.classId)
-          const totalPaid = student.feePayments.reduce((s, p) => s + p.amountPaid, 0)
-          const totalInvoiced = structure?.totalAmount || 0
-          const feeBalance = Math.max(0, totalInvoiced - totalPaid)
-          const isFeeCleared = structure && feeBalance === 0
+          const statement = statements.get(student.id)
+          const isBilled = Boolean(statement?.lines.length)
+          const feeBalance = statement?.balance ?? 0
+          const isFeeCleared = isBilled && feeBalance === 0
 
           // Calculate student's overall attendance rate
           const studentAttRecords = attendanceStats.filter((a) => a.studentId === student.id)
@@ -106,7 +105,7 @@ export default async function ParentDashboardPage() {
           const lateCount = studentAttRecords.find((a) => a.status === "LATE")?._count._all || 0
           const absentCount = studentAttRecords.find((a) => a.status === "ABSENT")?._count._all || 0
           const totalDays = presentCount + lateCount + absentCount
-          const attRate = totalDays > 0 ? Math.round(((presentCount + lateCount) / totalDays) * 100) : 100
+          const attRate = totalDays > 0 ? Math.round(((presentCount + lateCount) / totalDays) * 100) : null
 
           const todayAtt = student.attendance[0]?.status
 
@@ -171,10 +170,10 @@ export default async function ParentDashboardPage() {
                       School Fees Balance
                     </span>
                     <p className={`mt-2 font-mono text-2xl font-bold ${isFeeCleared ? "text-emerald-700" : "text-amber-800"}`}>
-                      {structure ? (isFeeCleared ? "KES 0" : `KES ${feeBalance.toLocaleString()}`) : "Not Billed"}
+                      {isBilled ? (isFeeCleared ? "KES 0" : `KES ${feeBalance.toLocaleString()}`) : "Not Billed"}
                     </p>
                     <p className="mt-0.5 text-xs text-[#6b6f7e]">
-                      {isFeeCleared ? "Term fees fully cleared ✓" : structure ? `Due: ${new Date(structure.dueDate).toLocaleDateString()}` : "No fee structure"}
+                      {isFeeCleared ? "All fees cleared ✓" : statement?.overdue ? `KES ${statement.overdue.toLocaleString()} is past its due date` : statement?.nextDueDate ? `Next due ${statement.nextDueDate.toLocaleDateString("en-GB", { timeZone: "UTC" })}` : "No fees set for this class"}
                     </p>
                   </div>
                   <Link
@@ -192,7 +191,7 @@ export default async function ParentDashboardPage() {
                       Attendance Rate
                     </span>
                     <div className="mt-2 flex items-baseline gap-2">
-                      <p className="font-mono text-2xl font-bold text-[#4262ff]">{attRate}%</p>
+                      <p className="font-mono text-2xl font-bold text-[#4262ff]">{attRate === null ? "—" : `${attRate}%`}</p>
                       {todayAtt && (
                         <span className={`miro-pill px-2 py-0.5 text-[10px] font-bold ${
                           todayAtt === "PRESENT" ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"

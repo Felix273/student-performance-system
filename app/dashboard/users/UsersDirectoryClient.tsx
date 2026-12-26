@@ -1,9 +1,11 @@
 "use client"
 
 import { useState, useMemo } from "react"
-import { useRouter } from "next/navigation"
+import { useRefresh } from "@/lib/hooks/useRefresh"
 import Link from "next/link"
+import { generateTemporaryPassword } from "@/lib/security/temporaryPassword"
 import TeacherAssignmentsClient from "../teacher-assignments/TeacherAssignmentsClient"
+import { gradeLabel } from "@/lib/grade"
 
 type TeacherClassItem = {
   id: string
@@ -15,6 +17,7 @@ type UserRecord = {
   id: string
   name: string
   email: string | null
+  phone: string | null
   role: string
   isActive: boolean
   teacherClasses: TeacherClassItem[]
@@ -35,7 +38,7 @@ export default function UsersDirectoryClient({
   initialUsers: UserRecord[]
   classes: ClassOption[]
 }) {
-  const router = useRouter()
+  const { refresh } = useRefresh()
   const [users, setUsers] = useState<UserRecord[]>(initialUsers)
   const [search, setSearch] = useState("")
   const [roleTab, setRoleTab] = useState<"ALL" | "TEACHER" | "PARENT" | "STUDENT">("ALL")
@@ -58,12 +61,7 @@ export default function UsersDirectoryClient({
   const [success, setSuccess] = useState("")
 
   const generatePassword = () => {
-    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789#$@!"
-    let pwd = ""
-    for (let i = 0; i < 10; i++) {
-      pwd += chars.charAt(Math.floor(Math.random() * chars.length))
-    }
-    setEditPassword(pwd)
+    setEditPassword(generateTemporaryPassword())
     setShowPassword(true)
   }
 
@@ -78,9 +76,10 @@ export default function UsersDirectoryClient({
     setEditingUser(u)
     setEditName(u.name)
     setEditEmail(u.email || "")
+    setEditPhone(u.phone || "")
     setEditRole((u.role as "TEACHER" | "PARENT" | "STUDENT") || "TEACHER")
     setEditIsActive(u.isActive)
-    setEditClassIds(u.teacherClasses.map((tc) => tc.class?.id || "").filter(Boolean))
+    setEditClassIds(u.teacherClasses.filter((tc) => !tc.subject).map((tc) => tc.class.id))
     setEditPassword("")
     setShowPassword(false)
     setError("")
@@ -118,12 +117,13 @@ export default function UsersDirectoryClient({
           return {
             ...u,
             name: editName,
-            email: editEmail,
+            email: data.user.email,
+            phone: data.user.phone,
             role: editRole,
             isActive: editIsActive,
             teacherClasses:
               editRole === "TEACHER"
-                ? editClassIds.map((cid) => {
+                ? [...u.teacherClasses.filter((tc) => tc.subject), ...editClassIds.map((cid) => {
                     const foundClass = classes.find((c) => c.id === cid)
                     return {
                       id: `${u.id}-${cid}`,
@@ -133,7 +133,7 @@ export default function UsersDirectoryClient({
                         grade: foundClass?.grade || "",
                       },
                     }
-                  })
+                  })]
                 : [],
           }
         })
@@ -141,7 +141,7 @@ export default function UsersDirectoryClient({
 
       setSuccess(`Account for "${editName}" updated successfully.`)
       setEditingUser(null)
-      router.refresh()
+      refresh()
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Error saving updates")
     } finally {
@@ -160,7 +160,7 @@ export default function UsersDirectoryClient({
       setUsers((prev) => prev.filter((u) => u.id !== id))
       setSuccess(`Account for "${userName}" removed.`)
       setEditingUser(null)
-      router.refresh()
+      refresh()
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Error removing user")
     } finally {
@@ -177,7 +177,7 @@ export default function UsersDirectoryClient({
   const filteredUsers = useMemo(() => {
     return users.filter((u) => {
       const q = search.toLowerCase()
-      const matchesSearch = u.name.toLowerCase().includes(q) || (u.email || "").toLowerCase().includes(q)
+      const matchesSearch = u.name.toLowerCase().includes(q) || (u.email || "").toLowerCase().includes(q) || (u.phone || "").includes(q)
       if (!matchesSearch) return false
       if (roleTab !== "ALL" && u.role !== roleTab) return false
       return true
@@ -267,7 +267,7 @@ export default function UsersDirectoryClient({
                   type="search"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search by name or email…"
+                  placeholder="Search by name, email or phone…"
                   className="w-full rounded-xl border border-[#e0e2e8] bg-white px-3.5 py-2 text-xs outline-none focus:border-[#4262ff] sm:max-w-xs"
                 />
                 <div className="flex gap-1.5 overflow-x-auto text-xs">
@@ -336,7 +336,7 @@ export default function UsersDirectoryClient({
                             )}
                           </div>
                           <p className="truncate text-xs text-[#8e91a0]">
-                            {u.email} ·{" "}
+                            {u.email}{u.phone ? ` · ${u.phone}` : ""} ·{" "}
                             <span className="capitalize font-medium text-[#555a6a]">
                               {u.role.toLowerCase()}
                             </span>
@@ -494,6 +494,7 @@ export default function UsersDirectoryClient({
                         type={showPassword ? "text" : "password"}
                         value={editPassword}
                         onChange={(e) => setEditPassword(e.target.value)}
+                        minLength={12}
                         placeholder="Leave blank to keep existing password"
                         className="w-full rounded-lg border border-[#c7cad5] bg-white px-3 py-2 pr-14 text-xs font-mono outline-none"
                       />
@@ -516,8 +517,9 @@ export default function UsersDirectoryClient({
                   {editRole === "TEACHER" && (
                     <div>
                       <span className="mb-1.5 block text-xs font-semibold text-[#4f5664]">
-                        Assigned Classes ({editClassIds.length} selected)
+                        Class teacher of ({editClassIds.length} selected)
                       </span>
+                      <p className="mb-2 text-[11px] text-[#8e91a0]">Class teachers can see the whole class. Give subject-only access under Class &amp; Subject Assignments.</p>
                       <div className="grid max-h-40 gap-2 overflow-y-auto rounded-xl border border-[#e0e2e8] p-3 sm:grid-cols-2">
                         {classes.map((cls) => (
                           <label
@@ -534,7 +536,7 @@ export default function UsersDirectoryClient({
                               onChange={() => toggleClass(cls.id)}
                               className="h-3.5 w-3.5 rounded accent-[#4262ff]"
                             />
-                            <span className="truncate">{cls.name} (Grade {cls.grade})</span>
+                            <span className="truncate">{cls.name} ({gradeLabel(cls.grade)})</span>
                           </label>
                         ))}
                       </div>

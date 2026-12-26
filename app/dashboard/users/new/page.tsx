@@ -2,6 +2,8 @@
 
 import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
+import { useRefresh } from "@/lib/hooks/useRefresh"
+import { generateTemporaryPassword } from "@/lib/security/temporaryPassword"
 
 interface School {
   id: string
@@ -26,6 +28,7 @@ interface Student {
 
 export default function NewUserPage() {
   const router = useRouter()
+  const { navigate } = useRefresh()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
   const [schools, setSchools] = useState<School[]>([])
@@ -42,6 +45,7 @@ export default function NewUserPage() {
   const [formData, setFormData] = useState({
     name: "",
     email: "",
+    phone: "",
     password: "",
     role: "TEACHER",
     schoolId: "",
@@ -105,23 +109,7 @@ export default function NewUserPage() {
   }
 
   const generatePassword = () => {
-    const uppercase = "ABCDEFGHJKLMNPQRSTUVWXYZ"
-    const lowercase = "abcdefghjkmnpqrstuvwxyz"
-    const numbers = "23456789"
-    const special = "#$@!"
-    const all = uppercase + lowercase + numbers + special
-
-    let pwd = ""
-    pwd += uppercase.charAt(Math.floor(Math.random() * uppercase.length))
-    pwd += lowercase.charAt(Math.floor(Math.random() * lowercase.length))
-    pwd += numbers.charAt(Math.floor(Math.random() * numbers.length))
-    pwd += special.charAt(Math.floor(Math.random() * special.length))
-
-    for (let i = 0; i < 6; i++) {
-      pwd += all.charAt(Math.floor(Math.random() * all.length))
-    }
-
-    setFormData(prev => ({ ...prev, password: pwd }))
+    setFormData(prev => ({ ...prev, password: generateTemporaryPassword() }))
     setShowPassword(true)
   }
 
@@ -178,8 +166,7 @@ export default function NewUserPage() {
         throw new Error(data.error || "Failed to create user")
       }
 
-      router.push("/dashboard/users")
-      router.refresh()
+      navigate("/dashboard/users")
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to create user")
     } finally {
@@ -303,6 +290,19 @@ export default function NewUserPage() {
               />
             </label>
 
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-semibold text-[#4f5664]">Phone number</span>
+              <input
+                type="tel"
+                autoComplete="off"
+                value={formData.phone}
+                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                className="min-h-11 w-full rounded-lg border border-[#c7cad5] bg-white px-3 text-sm text-[#1c1c1e] outline-none placeholder:text-[#a5a8b5] focus:border-[#4262ff] focus:ring-3 focus:ring-[#4262ff]/10"
+                placeholder="e.g. 0712 345 678"
+              />
+              <span className="mt-1.5 block text-xs text-[#8e91a0]">Used for SMS alerts.</span>
+            </label>
+
             <div className="block md:col-span-2">
               <div className="mb-1.5 flex items-center justify-between">
                 <span className="text-xs font-semibold text-[#4f5664]">
@@ -332,12 +332,12 @@ export default function NewUserPage() {
                 <input
                   type={showPassword ? "text" : "password"}
                   required
-                  minLength={6}
+                  minLength={12}
                   autoComplete="new-password"
                   value={formData.password}
                   onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                   className="min-h-11 w-full rounded-lg border border-[#c7cad5] bg-white px-3 pr-16 font-mono text-sm text-[#1c1c1e] outline-none placeholder:text-[#a5a8b5] focus:border-[#4262ff] focus:ring-3 focus:ring-[#4262ff]/10"
-                  placeholder="At least 6 characters"
+                  placeholder="At least 12 characters"
                 />
                 <button
                   type="button"

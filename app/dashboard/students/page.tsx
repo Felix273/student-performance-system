@@ -10,11 +10,18 @@ export const metadata = {
 
 export default async function StudentsPage() {
   const session = await auth()
-  if (!session || session.user.role !== "SCHOOL_ADMIN") redirect("/dashboard")
+  if (!session || !["SCHOOL_ADMIN", "TEACHER"].includes(session.user.role || "") || !session.user.schoolId) redirect("/dashboard")
+  const isAdmin = session.user.role === "SCHOOL_ADMIN"
 
   const students = await prisma.student.findMany({
-    where: session.user.schoolId ? { schoolId: session.user.schoolId } : undefined,
-    include: {
+    where: {
+      schoolId: session.user.schoolId,
+      ...(isAdmin ? {} : { class: { teachers: { some: { teacherId: session.user.id } } } }),
+    },
+    select: {
+      id: true,
+      name: true,
+      admissionNo: true,
       class: { select: { id: true, name: true, grade: true } },
       school: { select: { name: true } },
       _count: { select: { assessments: true } },
@@ -37,7 +44,7 @@ export default async function StudentsPage() {
             Keep every learner record clear, current, and connected to CBC assessment performance.
           </p>
         </div>
-        <div className="flex flex-col gap-2.5 sm:flex-row">
+        {isAdmin && <div className="flex flex-col gap-2.5 sm:flex-row">
           <Link
             href="/dashboard/bulk-upload"
             className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
@@ -50,7 +57,7 @@ export default async function StudentsPage() {
           >
             + Add individual learner
           </Link>
-        </div>
+        </div>}
       </div>
 
       {/* Metrics Row */}
@@ -58,7 +65,7 @@ export default async function StudentsPage() {
         <div className="miro-surface p-5">
           <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Total enrolled</p>
           <p className="mt-2 font-mono text-3xl font-bold text-slate-950">{students.length}</p>
-          <p className="mt-1 text-xs text-slate-400">Active school roster</p>
+          <p className="mt-1 text-xs text-slate-400">{isAdmin ? "Active school roster" : "In the classes you teach"}</p>
         </div>
         <div className="miro-surface p-5">
           <p className="text-xs font-bold uppercase tracking-wide text-slate-400">With assessment data</p>

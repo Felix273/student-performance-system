@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth-config"
 import { redirect } from "next/navigation"
 import { prisma } from "@/lib/prisma"
+import { gradeLabel } from "@/lib/grade"
 
 export const metadata = {
   title: "My Learning | Fentech StudentOS",
@@ -165,7 +166,7 @@ export default async function StudentPortalPage() {
           </h1>
 
           <p className="mt-2 text-xs sm:text-sm text-[#746019]">
-            Grade {student.class.grade} · Admission No: <strong className="font-mono">{student.admissionNo}</strong>
+            {gradeLabel(student.class.grade)} · Admission No: <strong className="font-mono">{student.admissionNo}</strong>
           </p>
 
           {currentPeriod && (

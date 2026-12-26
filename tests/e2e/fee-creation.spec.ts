@@ -16,7 +16,10 @@ test.describe("fee creation workflow", () => {
     await page.goto("/dashboard/fees/structures/new")
 
     await expect(page.getByRole("heading", { name: "Create Fee Structure" })).toBeVisible()
-    await page.locator("select").nth(0).selectOption({ label: "Class 2" })
+    const classSelect = page.locator("select").nth(0)
+    await expect(classSelect.locator("option").nth(1)).toBeAttached()
+    const className = (await classSelect.locator("option").nth(1).innerText()).trim()
+    await classSelect.selectOption({ index: 1 })
     await page.locator("select").nth(1).selectOption({ label: term })
     await page.locator('input[type="number"]').nth(0).fill(academicYear)
     await page.locator('input[type="date"]').fill("2099-12-31")
@@ -33,7 +36,7 @@ test.describe("fee creation workflow", () => {
     await page.getByRole("button", { name: "Create Fee Structure" }).click()
 
     await expect(page).toHaveURL(/\/dashboard\/fees\/structures$/)
-    const createdRow = page.locator("tr").filter({ hasText: "Class 2" }).filter({ hasText: term }).filter({ hasText: academicYear })
+    const createdRow = page.locator("tr").filter({ hasText: className }).filter({ hasText: term }).filter({ hasText: academicYear })
     await expect(createdRow).toContainText("KES 26,250")
     await expect(createdRow).toContainText("KES 6,250")
 

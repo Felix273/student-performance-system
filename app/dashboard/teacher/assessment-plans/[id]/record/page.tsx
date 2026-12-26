@@ -4,8 +4,9 @@ import { auth } from "@/lib/auth-config"
 import { canAccessClass } from "@/lib/authorization"
 import { prisma } from "@/lib/prisma"
 import PlanEvidenceEntryForm from "./PlanEvidenceEntryForm"
+import { gradeLabel } from "@/lib/grade"
 
-const formatGrade = (grade: string) => /^grade\s/i.test(grade.trim()) ? grade.trim() : `Grade ${grade.trim()}`
+const formatGrade = gradeLabel
 
 export default async function PlanEvidenceRecordPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await auth()

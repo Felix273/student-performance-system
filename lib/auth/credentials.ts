@@ -43,7 +43,7 @@ export async function verifyCredentials({ email, password, code, ip }: Attempt) 
 
   const passwordOk = await compare(password, user.password)
   if (!passwordOk) {
-    await registerFailure(user.id, user.failedLoginCount, user.lockedUntil, privileged, actor, ip, "password")
+    await registerFailure(user.id, privileged, actor, ip, "password")
     return null
   }
 
@@ -56,7 +56,7 @@ export async function verifyCredentials({ email, password, code, ip }: Attempt) 
 
     const mfa = await checkSecondFactor(user, code)
     if (!mfa.ok) {
-      await registerFailure(user.id, user.failedLoginCount, user.lockedUntil, privileged, actor, ip, "mfa")
+      await registerFailure(user.id, privileged, actor, ip, "mfa")
       throw new InvalidCode()
     }
   }
@@ -99,21 +99,17 @@ async function checkSecondFactor(user: { id: string; mfaSecret: string | null; m
 
 async function registerFailure(
   userId: string,
-  previousCount: number,
-  previousLock: Date | null,
   privileged: boolean,
   actor: { id: string; email: string },
   ip: string | null | undefined,
   stage: "password" | "mfa",
 ) {
   // A lock that already expired starts a fresh count.
-  const base = previousLock && previousLock <= new Date() ? 0 : previousCount
-  const count = base + 1
+  await prisma.user.updateMany({ where: { id: userId, lockedUntil: { lte: new Date() } }, data: { failedLoginCount: 0, lockedUntil: null } })
+  // Counted by the database, so guesses sent in parallel cannot share one attempt.
+  const { failedLoginCount: count } = await prisma.user.update({ where: { id: userId }, data: { failedLoginCount: { increment: 1 } }, select: { failedLoginCount: true } })
   const lock = count >= MAX_FAILED_LOGINS
-  await prisma.user.update({
-    where: { id: userId },
-    data: { failedLoginCount: lock ? 0 : count, lockedUntil: lock ? new Date(Date.now() + LOCKOUT_MS) : null },
-  })
+  if (lock) await prisma.user.update({ where: { id: userId }, data: { failedLoginCount: 0, lockedUntil: new Date(Date.now() + LOCKOUT_MS) } })
   if (privileged) {
     await recordPlatformEvent({
       actor,

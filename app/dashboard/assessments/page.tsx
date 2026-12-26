@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth-config"
 import { redirect } from "next/navigation"
 import { prisma } from "@/lib/prisma"
 import Link from "next/link"
+import AssessmentActions from "./AssessmentActions"
 
 export const metadata = {
   title: "Assessments Oversight | Fentech StudentOS",
@@ -16,7 +17,7 @@ export default async function AssessmentsPage() {
   const schoolId = session.user.schoolId
   const isSchoolAdmin = session.user.role === "SCHOOL_ADMIN"
 
-  const [assessments, pendingModerations] = await Promise.all([
+  const [assessments, pendingModerations, assignments] = await Promise.all([
     prisma.assessment.findMany({
       where: {
         schoolId,
@@ -35,7 +36,11 @@ export default async function AssessmentsPage() {
           where: { schoolId, status: "SUBMITTED" },
         })
       : 0,
+    isSchoolAdmin ? [] : prisma.teacherClass.findMany({ where: { teacherId: session.user.id }, select: { classId: true, subjectId: true } }),
   ])
+  // Matches canEditAssessment: class teachers edit every subject, others only the ones they teach.
+  const canEdit = (item: { classId: string; subjectId: string }) =>
+    assignments.some((assignment) => assignment.classId === item.classId && (assignment.subjectId === null || assignment.subjectId === item.subjectId))
 
   return (
     <div className="space-y-8 animate-fade-in">
@@ -54,6 +59,7 @@ export default async function AssessmentsPage() {
         </div>
 
         <div className="flex flex-wrap gap-2.5">
+          <Link href="/dashboard/bulk-upload?tab=scores" className="miro-pill inline-flex items-center border border-[#e0e2e8] bg-white px-4 py-2.5 text-xs font-semibold text-[#1c1c1e] transition hover:bg-[#f7f8fa]">Import scores</Link>
           {isSchoolAdmin && (
             <Link
               href="/dashboard/assessments/moderation"
@@ -72,12 +78,12 @@ export default async function AssessmentsPage() {
             </Link>
           )}
 
-          <Link
+          {!isSchoolAdmin && <Link
             href="/dashboard/assessments/new"
             className="miro-pill inline-flex items-center justify-center bg-[#1c1c1e] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#2c2c34]"
           >
             + New Assessment
-          </Link>
+          </Link>}
         </div>
       </div>
 
@@ -126,7 +132,7 @@ export default async function AssessmentsPage() {
           <table className="min-w-[760px] w-full divide-y divide-[#eef0f3]">
             <thead className="bg-[#f7f8fa]">
               <tr>
-                {["Assessment Title", "Type", "Class", "Subject", "Date", "Results", "Actions"].map((heading) => (
+                {["Assessment Title", "Type", "Class", "Subject", "Date", "Results", ...(isSchoolAdmin ? [] : ["Actions"])].map((heading) => (
                   <th key={heading} className="px-5 py-3.5 text-left text-[11px] font-bold uppercase tracking-[.12em] text-[#8e91a0]">
                     {heading}
                   </th>
@@ -155,20 +161,12 @@ export default async function AssessmentsPage() {
                       {a._count.results} recorded
                     </span>
                   </td>
-                  <td className="px-5 py-4 whitespace-nowrap">
-                    <Link
-                      href={`/dashboard/assessments/${a.id}/record`}
-                      className="mr-3 text-xs font-bold text-[#4262ff] hover:underline"
-                    >
-                      Record
-                    </Link>
-                    <Link
-                      href={`/dashboard/assessments/${a.id}`}
-                      className="text-xs font-semibold text-slate-500 hover:text-slate-900"
-                    >
-                      View →
-                    </Link>
-                  </td>
+                  {!isSchoolAdmin && (
+                    <td className="px-5 py-4 whitespace-nowrap">
+                      {canEdit(a) ? <><Link href={`/dashboard/assessments/${a.id}/record`} className="mr-3 text-xs font-bold text-[#4262ff] hover:underline">Record scores</Link>
+                      <AssessmentActions assessment={{ id: a.id, title: a.title, type: a.type, maxScore: a.maxScore, date: a.date.toISOString().slice(0, 10) }} /></> : <span className="text-xs text-[#6b6f7e]">Another teacher&apos;s subject</span>}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -181,7 +179,7 @@ export default async function AssessmentsPage() {
               </div>
               <h3 className="font-bold text-[#1c1c1e]">No assessments created yet</h3>
               <p className="mt-1 text-xs text-[#6b6f7e]">
-                Click &quot;+ New Assessment&quot; to set up your first CBC evaluation checkpoint.
+                {isSchoolAdmin ? "Assessments created by teachers will appear here." : "Use “+ New Assessment” to set up your first CBC evaluation checkpoint."}
               </p>
             </div>
           )}

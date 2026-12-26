@@ -33,12 +33,14 @@
  * ─────────────────────────────────────────────────────────────────────────
  */
 
+import "dotenv/config";
 import { PrismaClient, CurriculumNodeType, CurriculumVersionStatus, ScaleType } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
 import { seedKenyaCbcReferenceTree } from "../lib/curriculum/kenyaCbcReference";
 import fs from "fs";
 import path from "path";
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
 
 // ─── Types from the scraper output ────────────────────────────────────────
 interface ScraperRow {

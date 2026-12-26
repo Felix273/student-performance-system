@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth-config"
 import { prisma } from "@/lib/prisma"
 import { requireRole } from "@/lib/authorization"
+import { changeClass } from "@/lib/students/changeClass"
+import { normalizeKenyanPhone } from "@/lib/sms/phoneUtils"
 import { checkSchoolCapacity } from "@/lib/platform/subscriptions"
 
 export async function POST(request: NextRequest) {
@@ -47,10 +49,13 @@ export async function POST(request: NextRequest) {
           admissionNo: String(rawStudent?.admissionNo || "").trim(),
           className: String(rawStudent?.className || "").trim(),
           grade: String(rawStudent?.grade || "").trim(),
+          parentPhone: String(rawStudent?.parentPhone || "").trim(),
         }
         admissionNoForError = student.admissionNo
         if (!student.name || !student.admissionNo || !student.className || !student.grade) throw new Error("name, admissionNo, className, and grade are required")
         if (seenAdmissions.has(student.admissionNo)) throw new Error("duplicate admission number in this file")
+        const parentPhone = student.parentPhone ? normalizeKenyanPhone(student.parentPhone) : null
+        if (student.parentPhone && !parentPhone) throw new Error("parentPhone is not a valid phone number")
         seenAdmissions.add(student.admissionNo)
         // Ensure grade is a string
         const gradeString = student.grade
@@ -83,12 +88,16 @@ export async function POST(request: NextRequest) {
 
         if (existing) {
           // Update existing student
-          await prisma.student.update({
-            where: { id: existing.id },
-            data: {
-              name: student.name,
-              classId: classData.id
-            }
+          await prisma.$transaction(async (tx) => {
+            await changeClass(tx, { schoolId: finalSchoolId, studentIds: [existing.id], toClassId: classData.id })
+            await tx.student.update({
+              where: { id: existing.id },
+              data: {
+                name: student.name,
+                // A blank column must not erase a number already on file.
+                ...(parentPhone ? { parentPhone } : {})
+              }
+            })
           })
           results.updated++
         } else {
@@ -99,7 +108,8 @@ export async function POST(request: NextRequest) {
               name: student.name,
               admissionNo: student.admissionNo,
               classId: classData.id,
-              schoolId: finalSchoolId
+              schoolId: finalSchoolId,
+              parentPhone
             }
           })
           results.created++

@@ -6,8 +6,10 @@ import PerformanceChart from "@/components/analytics/PerformanceChart"
 import SubjectPerformanceChart from "@/components/analytics/SubjectPerformanceChart"
 import AssessmentTypeChart from "@/components/analytics/AssessmentTypeChart"
 import GradeDistributionChart from "@/components/analytics/GradeDistributionChart"
+import { getStudentAnalytics } from "@/lib/analytics/studentAnalytics"
 import { canAccessStudent } from "@/lib/authorization"
 import { getLearnerEvidenceTimeline } from "@/lib/learnerEvidenceTimeline"
+import EditLearner from "./EditLearner"
 
 function safeList(value: string): string[] {
   try {
@@ -15,56 +17,6 @@ function safeList(value: string): string[] {
     return Array.isArray(parsed) ? parsed.map(String) : [String(parsed)]
   } catch {
     return value ? [value] : []
-  }
-}
-
-async function getAnalyticsData(studentId: string) {
-  const student = await prisma.student.findUnique({
-    where: { id: studentId },
-    select: {
-      id: true,
-      classId: true,
-      schoolId: true,
-      assessments: {
-        include: { assessment: { include: { subject: true } } },
-        orderBy: { assessment: { date: "asc" } },
-      },
-    },
-  })
-  if (!student) return null
-
-  const results = student.assessments.filter((result) => result.assessment.maxScore > 0)
-  const classResults = await prisma.assessmentResult.findMany({
-    where: {
-      student: { classId: student.classId, schoolId: student.schoolId },
-      assessmentId: { in: results.map((result) => result.assessmentId) },
-    },
-    select: { score: true, assessmentId: true, assessment: { select: { maxScore: true } } },
-  })
-  const classTotals = new Map<string, number>()
-  const classCounts = new Map<string, number>()
-  classResults.forEach((result) => {
-    classTotals.set(result.assessmentId, (classTotals.get(result.assessmentId) || 0) + (result.score / result.assessment.maxScore) * 100)
-    classCounts.set(result.assessmentId, (classCounts.get(result.assessmentId) || 0) + 1)
-  })
-  const percentages = results.map((result) => (result.score / result.assessment.maxScore) * 100)
-  const average = (values: number[]) => values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length * 10) / 10 : 0
-  const grade = (score: number) => score >= 80 ? "A" : score >= 70 ? "B" : score >= 60 ? "C" : score >= 50 ? "D" : "F"
-  const subjects = new Map<string, number[]>()
-  const types = new Map<string, number[]>()
-  results.forEach((result) => {
-    const percentage = (result.score / result.assessment.maxScore) * 100
-    subjects.set(result.assessment.subject.name, [...(subjects.get(result.assessment.subject.name) || []), percentage])
-    types.set(result.assessment.type, [...(types.get(result.assessment.type) || []), percentage])
-  })
-  const gradeCounts = new Map<string, number>()
-  percentages.forEach((percentage) => gradeCounts.set(grade(percentage), (gradeCounts.get(grade(percentage)) || 0) + 1))
-  return {
-    summary: { currentAverage: average(percentages), highest: percentages.length ? Math.round(Math.max(...percentages) * 10) / 10 : 0, lowest: percentages.length ? Math.round(Math.min(...percentages) * 10) / 10 : 0, totalAssessments: results.length },
-    performanceTrend: results.map((result) => ({ date: result.assessment.date.toISOString().slice(0, 10), score: Math.round((result.score / result.assessment.maxScore) * 1000) / 10, average: Math.round((classTotals.get(result.assessmentId) || 0) / (classCounts.get(result.assessmentId) || 1) * 10) / 10 })),
-    subjectPerformance: [...subjects.entries()].map(([subject, values]) => ({ subject, score: average(values), classAverage: average(values) })),
-    assessmentTypePerformance: [...types.entries()].map(([type, values]) => ({ type, score: average(values), maxScore: 100 })),
-    gradeDistribution: [...gradeCounts.entries()].map(([gradeName, count]) => ({ grade: gradeName, count })),
   }
 }
 
@@ -120,9 +72,13 @@ export default async function StudentDetailPage({
   const evidenceTimeline = await getLearnerEvidenceTimeline(student.id, student.schoolId)
 
   // Fetch analytics data
-  const analytics = await getAnalyticsData(id)
+  const analytics = await getStudentAnalytics(id, { includeClassAverages: true })
 
   const latestAnalysis = student.performances[0]
+  const isAdmin = access.role === "SCHOOL_ADMIN"
+  const classes = isAdmin
+    ? await prisma.class.findMany({ where: { schoolId: student.schoolId }, select: { id: true, name: true, grade: true }, orderBy: { name: "asc" } })
+    : []
 
   return (
     <div className="space-y-10 animate-fade-in">
@@ -144,6 +100,13 @@ export default async function StudentDetailPage({
             </div>
         </div>
       </div>
+
+      {isAdmin && (
+        <EditLearner
+          student={{ id: student.id, name: student.name, admissionNo: student.admissionNo, parentPhone: student.parentPhone, classId: student.classId }}
+          classes={classes}
+        />
+      )}
 
       {/* Summary Stats */}
       {analytics && (

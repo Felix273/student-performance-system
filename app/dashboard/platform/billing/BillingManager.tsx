@@ -1,6 +1,6 @@
 "use client"
 
-import { useRouter } from "next/navigation"
+import { useRefresh } from "@/lib/hooks/useRefresh"
 import { useState } from "react"
 
 type Plan = { id: string; code: string; name: string; maxStudents: number | null; maxStaff: number | null; trialDays: number; isActive: boolean }
@@ -25,7 +25,7 @@ function CapacityMeter({ label, used, maximum }: { label: string; used: number; 
 }
 
 export default function BillingManager({ plans, schools }: { plans: Plan[]; schools: School[] }) {
-  const router = useRouter()
+  const { refresh } = useRefresh()
   const [planDrafts, setPlanDrafts] = useState<Record<string, Draft>>(() => Object.fromEntries(plans.map((plan) => [plan.id, planDraftFor(plan)])))
   const [schoolDrafts, setSchoolDrafts] = useState<Record<string, SchoolDraft>>(() => Object.fromEntries(schools.map((school) => [school.id, { planId: school.subscription?.planId ?? "", status: school.subscription?.status ?? "TRIAL", trialEndsAt: school.subscription?.trialEndsAt?.slice(0, 10) ?? "" }])))
   const [newPlan, setNewPlan] = useState({ code: "", name: "", maxStudents: "", maxStaff: "", trialDays: "14" })
@@ -48,7 +48,7 @@ export default function BillingManager({ plans, schools }: { plans: Plan[]; scho
     if (!response?.ok) return setError(data?.error || "Unable to create plan")
     setMessage(`Plan ${data.plan.name} created.`)
     setNewPlan({ code: "", name: "", maxStudents: "", maxStaff: "", trialDays: "14" })
-    router.refresh()
+    refresh()
   }
 
   async function savePlan(plan: Plan) {
@@ -61,7 +61,7 @@ export default function BillingManager({ plans, schools }: { plans: Plan[]; scho
     setBusy("")
     if (!response?.ok) return setError(data?.error || "Unable to update plan")
     setMessage(`${plan.name} limits updated.`)
-    router.refresh()
+    refresh()
   }
 
   async function saveSchool(school: School) {
@@ -74,7 +74,7 @@ export default function BillingManager({ plans, schools }: { plans: Plan[]; scho
     setBusy("")
     if (!response?.ok) return setError(data?.error || "Unable to update subscription")
     setMessage(`${school.name} subscription updated.`)
-    router.refresh()
+    refresh()
   }
 
   return <div className="space-y-10">

@@ -17,13 +17,12 @@ export default async function NotificationsPage() {
   const [students, users] = await Promise.all([
     prisma.student.findMany({
       where: whereClause,
-      include: {
-        class: true,
-        parents: {
-          include: {
-            parent: true
-          }
-        }
+      select: {
+        id: true,
+        name: true,
+        admissionNo: true,
+        class: { select: { name: true } },
+        parents: { select: { parent: { select: { id: true, name: true, email: true } } } },
       },
       orderBy: { name: 'asc' }
     }),
@@ -32,6 +31,7 @@ export default async function NotificationsPage() {
         ...whereClause,
         email: session.user.email ? { not: session.user.email } : undefined
       },
+      select: { id: true, name: true, email: true, role: true },
       orderBy: { name: 'asc' }
     })
   ])

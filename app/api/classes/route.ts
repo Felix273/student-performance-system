@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth-config"
 import { prisma } from "@/lib/prisma"
+import { isUniqueViolation } from "@/lib/prismaErrors"
 import { schoolScope, requireRole } from "@/lib/authorization"
 
 export async function GET(request: NextRequest) {
@@ -29,6 +30,7 @@ export async function POST(request: NextRequest) {
     const classData = await prisma.class.create({ data: { name: String(name).trim(), grade: String(grade).trim(), schoolId }, select: { id: true, name: true, grade: true, schoolId: true } })
     return NextResponse.json(classData, { status: 201 })
   } catch (error) {
+    if (isUniqueViolation(error)) return NextResponse.json({ error: "A class with that name already exists" }, { status: 409 })
     console.error("Class creation error:", error)
     return NextResponse.json({ error: "Unable to create class" }, { status: 500 })
   }

@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth-config"
 import { redirect } from "next/navigation"
 import { prisma } from "@/lib/prisma"
+import { canAccessStudent } from "@/lib/authorization"
 import Link from "next/link"
 
 export const metadata = {
@@ -21,6 +22,15 @@ function getMasteryBadge(grade: string) {
   return { label: "BE · Below Expectations", classes: "bg-[#ffe3e3] text-[#a33a3a] border border-[#f5b3b3]" }
 }
 
+function textList(value: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(value || "[]")
+    return Array.isArray(parsed) ? parsed.map(String) : [String(parsed)]
+  } catch {
+    return [value]
+  }
+}
+
 export default async function StudentAnalysisPage({
   params,
 }: {
@@ -32,6 +42,8 @@ export default async function StudentAnalysisPage({
   }
 
   const { id } = await params
+  const access = await canAccessStudent(session, id)
+  if (!access.ok) redirect("/dashboard")
 
   const student = await prisma.student.findUnique({
     where: { id },
@@ -52,9 +64,9 @@ export default async function StudentAnalysisPage({
     redirect(`/dashboard/analysis/${id}/generate`)
   }
 
-  const strengths: string[] = JSON.parse(performance.strengths || "[]")
-  const weaknesses: string[] = JSON.parse(performance.weaknesses || "[]")
-  const recommendations: string[] = JSON.parse(performance.recommendations || "[]")
+  const strengths: string[] = textList(performance.strengths)
+  const weaknesses: string[] = textList(performance.weaknesses)
+  const recommendations: string[] = textList(performance.recommendations)
   const badge = getMasteryBadge(performance.overallGrade)
 
   return (

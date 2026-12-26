@@ -1,12 +1,12 @@
 "use client"
 
-import { useRouter } from "next/navigation"
+import { useRefresh } from "@/lib/hooks/useRefresh"
 import { useState } from "react"
 
 type SchoolStatus = "ACTIVE" | "SUSPENDED" | "ARCHIVED"
 
 export default function SchoolLifecyclePanel({ school }: { school: { id: string; status: SchoolStatus; statusReason: string | null; statusChangedAt: string } }) {
-  const router = useRouter()
+  const { refresh } = useRefresh()
   const [reason, setReason] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -36,7 +36,7 @@ export default function SchoolLifecyclePanel({ school }: { school: { id: string;
     }
     setReason("")
     setMessage(status === "ACTIVE" ? "School reactivated. Users can sign in again." : `School ${status.toLowerCase()}. All school sessions were revoked.`)
-    router.refresh()
+    refresh()
   }
 
   const statusLabel = school.status.charAt(0) + school.status.slice(1).toLowerCase()

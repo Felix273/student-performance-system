@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth-config"
 import { requireRole } from "@/lib/authorization"
-import fs from "node:fs/promises"
-import path from "node:path"
+import overview from "@/docs/client-materials/StudentOS_School_Overview_and_Directives.pdf"
+import walkthrough from "@/docs/client-materials/StudentOS_School_Workflow_Walkthrough.pdf"
 
-const ALLOWED_FILES = new Set([
-  "StudentOS_School_Overview_and_Directives.pdf",
-  "StudentOS_School_Workflow_Walkthrough.pdf",
+// Each import is a base64 data URL; see the webpack rule in next.config.mjs.
+const DOCUMENTS = new Map([
+  ["StudentOS_School_Overview_and_Directives.pdf", overview],
+  ["StudentOS_School_Workflow_Walkthrough.pdf", walkthrough],
 ])
 
 export async function GET(
@@ -21,19 +22,18 @@ export async function GET(
     const { filename } = await params
     const decodedFilename = decodeURIComponent(filename)
 
-    if (!ALLOWED_FILES.has(decodedFilename)) {
+    const document = DOCUMENTS.get(decodedFilename)
+    if (!document) {
       return NextResponse.json({ error: "Document not found" }, { status: 404 })
     }
 
-    const filePath = path.join(process.cwd(), "docs", "client-materials", decodedFilename)
+    const file = Buffer.from(document.slice(document.indexOf(",") + 1), "base64")
 
-    const fileBuffer = await fs.readFile(filePath)
-
-    return new NextResponse(fileBuffer, {
+    return new NextResponse(new Uint8Array(file), {
       headers: {
         "Content-Type": "application/pdf",
         "Content-Disposition": `inline; filename="${decodedFilename}"`,
-        "Cache-Control": "public, max-age=3600",
+        "Cache-Control": "private, no-store",
       },
     })
   } catch (error) {

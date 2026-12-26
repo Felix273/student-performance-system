@@ -1,24 +1,20 @@
-import { NextRequest, NextResponse } from "next/server"
+import { NextRequest } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { verifyMobileAuth } from "@/lib/security/mobileAuth"
+import { authorizeTeacherLesson, lessonError } from "@/lib/teacherLessonWorkspace"
+import { authenticateMobile, mobileDenied, mobileJson, mobileOptions } from "@/lib/security/mobileAuth"
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization, Accept",
-}
-
-export async function OPTIONS() {
-  return new NextResponse(null, { status: 204, headers: corsHeaders })
-}
+export const OPTIONS = mobileOptions
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const authCheck = verifyMobileAuth(request)
+  const authCheck = await authenticateMobile(request, ["TEACHER", "SCHOOL_ADMIN"])
   if (!authCheck.ok) return authCheck.response
 
   const { id } = await params
 
   try {
+    const lessonAccess = await authorizeTeacherLesson(authCheck.session, id)
+    if (!lessonAccess.ok) return mobileDenied(lessonError(lessonAccess))
+
     const entry = await prisma.timetableEntry.findUnique({
       where: { id },
       include: {
@@ -37,12 +33,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     })
 
     if (!entry) {
-      return NextResponse.json({ error: "Lesson not found" }, { status: 404, headers: corsHeaders })
+      return mobileJson({ error: "Lesson not found" }, 404)
     }
 
     // Get learners for this class
     const learners = await prisma.student.findMany({
-      where: { classId: entry.classId },
+      where: { classId: entry.classId, schoolId: authCheck.schoolId },
       select: {
         id: true,
         name: true,
@@ -56,7 +52,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       orderBy: { name: "asc" },
     })
 
-    return NextResponse.json(
+    return mobileJson(
       {
         lesson: {
           id: entry.id,
@@ -81,11 +77,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
             latestEvidence: l.cbcEvidence[0] || null,
           })),
         },
-      },
-      { headers: corsHeaders }
+      }
     )
   } catch (error) {
     console.error("Mobile lesson detail error:", error)
-    return NextResponse.json({ error: "Unable to load lesson details" }, { status: 500, headers: corsHeaders })
+    return mobileJson({ error: "Unable to load lesson details" }, 500)
   }
 }

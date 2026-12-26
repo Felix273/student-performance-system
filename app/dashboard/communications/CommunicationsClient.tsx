@@ -1,7 +1,8 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
+import { useRefresh } from "@/lib/hooks/useRefresh"
+import { gradeLabel } from "@/lib/grade"
 
 type ClassOption = {
   id: string
@@ -26,26 +27,30 @@ export default function CommunicationsClient({
   classes,
   initialLogs,
   schoolName,
+  gatewayMode,
 }: {
   classes: ClassOption[]
   initialLogs: SmsLog[]
   schoolName: string
+  gatewayMode: "LIVE" | "SANDBOX" | "SIMULATED"
 }) {
-  const router = useRouter()
+  const { refresh } = useRefresh()
   const [logs, setLogs] = useState<SmsLog[]>(initialLogs)
   const [targetGroup, setTargetGroup] = useState<TargetAudience>("CUSTOM")
   const [classId, setClassId] = useState(classes[0]?.id || "")
-  const [customPhones, setCustomPhones] = useState("+254114295869")
-  const [message, setMessage] = useState("Good morning. This is an official notice from Ongata Academy.")
+  const [customPhones, setCustomPhones] = useState("")
+  const [message, setMessage] = useState("")
   const [sending, setSending] = useState(false)
   const [feedback, setFeedback] = useState("")
   const [error, setError] = useState("")
 
-  const charCount = message.length
-  const smsSegments = Math.ceil(charCount / 160) || 1
+  // The school name is added to every message, and long texts are split into 153-character parts.
+  const charCount = `${schoolName}: ${message}`.length
+  const smsSegments = charCount <= 160 ? 1 : Math.ceil(charCount / 153)
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (targetGroup !== "CUSTOM" && !window.confirm(`Send this message to ${targetGroup === "ALL_PARENTS" ? "every parent" : targetGroup === "TEACHERS" ? "all staff" : "this class"}?`)) return
     setSending(true)
     setFeedback("")
     setError("")
@@ -70,7 +75,7 @@ export default function CommunicationsClient({
       // Refresh log list
       const updated = await fetch("/api/sms/broadcast").then((r) => r.json())
       if (updated.logs) setLogs(updated.logs)
-      router.refresh()
+      refresh()
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Error sending SMS broadcast")
     } finally {
@@ -90,13 +95,13 @@ export default function CommunicationsClient({
             School Communications
           </h1>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-[#6b6f7e]">
-            Send instant SMS alerts to parents, dispatch class circulars, and monitor real-time delivery via Africa&apos;s Talking.
+            Send instant SMS alerts to parents, dispatch class circulars, and review what was sent through Africa&apos;s Talking.
           </p>
         </div>
 
-        <div className="rounded-[16px] bg-[#c3faf5] px-5 py-3 text-right border border-[#9fdcd4]">
+        <div className={`rounded-[16px] border px-5 py-3 text-right ${gatewayMode === "LIVE" ? "border-[#9fdcd4] bg-[#c3faf5]" : "border-[#f1d976] bg-[#fff4c4]"}`}>
           <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#187574]">Africa&apos;s Talking API</p>
-          <p className="mt-0.5 text-xs font-bold text-[#1c1c1e]">SMS Gateway Active</p>
+          <p className="mt-0.5 text-xs font-bold text-[#1c1c1e]">{gatewayMode === "LIVE" ? "Gateway connected" : gatewayMode === "SANDBOX" ? "Sandbox: no real delivery" : "Not configured: simulated only"}</p>
         </div>
       </section>
 
@@ -159,7 +164,7 @@ export default function CommunicationsClient({
                   type="text"
                   value={customPhones}
                   onChange={(e) => setCustomPhones(e.target.value)}
-                  placeholder="e.g. 0712345678, +254114295869"
+                  placeholder="e.g. 0712345678, +254712345678"
                   className="mt-1.5 w-full rounded-xl border border-[#dfe2e8] bg-white px-3.5 py-2.5 font-mono text-xs outline-none focus:border-[#4262ff]"
                 />
                 <span className="mt-1 block text-[10px] text-[#8e91a0] normal-case">
@@ -178,7 +183,7 @@ export default function CommunicationsClient({
                 >
                   {classes.map((cls) => (
                     <option key={cls.id} value={cls.id}>
-                      {cls.name} (Grade {cls.grade})
+                      {cls.name} ({gradeLabel(cls.grade)})
                     </option>
                   ))}
                 </select>

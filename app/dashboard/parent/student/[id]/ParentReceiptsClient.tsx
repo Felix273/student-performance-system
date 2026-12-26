@@ -31,30 +31,32 @@ type Student = {
   class: { name: string }
 }
 
-type FeeStructure = {
-  totalAmount: number
-  academicYear: string
-  term: string
-  dueDate: Date | string
+type Statement = {
+  lines: { structureId: string; term: string; academicYear: string; dueDate: string; charged: number; paid: number; balance: number; overdue: boolean }[]
+  charged: number
+  paid: number
+  balance: number
+  overdue: number
+  credit: number
 } | null
+
+const money = (value: number) => `KES ${value.toLocaleString("en-KE")}`
 
 export default function ParentReceiptsClient({
   school,
   student,
-  currentFeeStructure,
+  statement,
   payments,
 }: {
   school: School
   student: Student
-  currentFeeStructure: FeeStructure
+  statement: Statement
   payments: Payment[]
 }) {
   const [activeReceipt, setActiveReceipt] = useState<Payment | null>(null)
 
-  const totalPaid = payments.reduce((sum, p) => sum + p.amountPaid, 0)
-  const totalInvoiced = currentFeeStructure?.totalAmount || 0
-  const outstanding = Math.max(0, totalInvoiced - totalPaid)
-  const isCleared = currentFeeStructure && outstanding === 0
+  const outstanding = statement?.balance ?? 0
+  const isCleared = outstanding === 0
 
   const printReceipt = () => {
     window.print()
@@ -103,7 +105,7 @@ export default function ParentReceiptsClient({
             <h3 className="text-lg font-bold text-gray-900">Fee Statement & Official Receipts</h3>
             <p className="text-xs text-gray-500">Official fees billed and verified payment records for {student.name}.</p>
           </div>
-          {currentFeeStructure && (
+          {statement && statement.lines.length > 0 && (
             <div className="self-start sm:self-auto">
               {isCleared ? (
                 <span className="miro-pill bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">
@@ -118,30 +120,43 @@ export default function ParentReceiptsClient({
           )}
         </div>
 
-        {currentFeeStructure ? (
-          <div className="mt-4 grid gap-4 sm:grid-cols-3">
-            <div className="rounded-xl bg-gray-50 p-4">
-              <span className="text-xs text-gray-500 uppercase font-semibold">Total Invoiced</span>
-              <p className="text-2xl font-bold text-gray-900 mt-1">KES {currentFeeStructure.totalAmount.toLocaleString()}</p>
-              <p className="text-[11px] text-gray-500 mt-1">
-                {currentFeeStructure.academicYear} · {currentFeeStructure.term}
-              </p>
+        {statement?.lines.length ? (
+          <>
+            <div className="mt-4 grid gap-4 sm:grid-cols-3">
+              <div className="rounded-xl bg-gray-50 p-4">
+                <span className="text-xs text-gray-600 font-semibold">Total billed</span>
+                <p className="text-2xl font-bold text-gray-900 mt-1">{money(statement.charged)}</p>
+              </div>
+              <div className="rounded-xl bg-emerald-50 p-4">
+                <span className="text-xs text-emerald-700 font-semibold">Total paid</span>
+                <p className="text-2xl font-bold text-emerald-800 mt-1">{money(statement.paid)}</p>
+                {statement.credit > 0 && <p className="text-[11px] text-emerald-700 mt-1">Includes {money(statement.credit)} overpaid on a term</p>}
+              </div>
+              <div className="rounded-xl bg-amber-50 p-4">
+                <span className="text-xs text-amber-700 font-semibold">Balance</span>
+                <p className="text-2xl font-bold text-amber-900 mt-1">{money(outstanding)}</p>
+                {statement.overdue > 0 && <p className="text-[11px] font-semibold text-red-700 mt-1">{money(statement.overdue)} is past its due date</p>}
+              </div>
             </div>
-            <div className="rounded-xl bg-emerald-50 p-4">
-              <span className="text-xs text-emerald-700 uppercase font-semibold">Total Paid</span>
-              <p className="text-2xl font-bold text-emerald-800 mt-1">KES {totalPaid.toLocaleString()}</p>
-              <p className="text-[11px] text-emerald-600 mt-1">{payments.length} verified payment(s)</p>
+            <div className="mt-4 overflow-x-auto" tabIndex={0} aria-label="Fees by term">
+              <table className="w-full min-w-[520px] text-sm">
+                <thead className="text-left text-xs text-gray-500"><tr><th className="py-2 font-semibold">Term</th><th className="py-2 font-semibold">Due</th><th className="py-2 text-right font-semibold">Billed</th><th className="py-2 text-right font-semibold">Paid</th><th className="py-2 text-right font-semibold">Balance</th></tr></thead>
+                <tbody className="divide-y divide-gray-100 border-t border-gray-100">
+                  {statement.lines.map((line) => (
+                    <tr key={line.structureId}>
+                      <td className="py-2.5 font-medium text-gray-900">{line.term} · {line.academicYear}</td>
+                      <td className={`py-2.5 ${line.overdue ? "font-semibold text-red-700" : "text-gray-600"}`}>{new Date(line.dueDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}{line.overdue ? " · overdue" : ""}</td>
+                      <td className="py-2.5 text-right font-mono">{money(line.charged)}</td>
+                      <td className="py-2.5 text-right font-mono">{money(line.paid)}</td>
+                      <td className="py-2.5 text-right font-mono font-semibold">{money(line.balance)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-            <div className="rounded-xl bg-amber-50 p-4">
-              <span className="text-xs text-amber-700 uppercase font-semibold">Outstanding Balance</span>
-              <p className="text-2xl font-bold text-amber-900 mt-1">KES {outstanding.toLocaleString()}</p>
-              <p className="text-[11px] text-amber-700 mt-1">
-                Due Date: {new Date(currentFeeStructure.dueDate).toLocaleDateString()}
-              </p>
-            </div>
-          </div>
+          </>
         ) : (
-          <p className="mt-4 text-xs text-gray-500">No active fee structure published for this class yet.</p>
+          <p className="mt-4 text-sm text-gray-500">No fees have been set for this class yet.</p>
         )}
 
         {/* Payment Receipts History */}

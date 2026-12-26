@@ -1,5 +1,7 @@
 generator client {
-  provider = "prisma-client-js"
+  provider   = "prisma-client-js"
+  // No native engine: on Cloudflare the older one left requests hanging when visitors overlapped.
+  engineType = "client"
 }
 
 datasource db {
@@ -8,21 +10,21 @@ datasource db {
 }
 
 model School {
-  smsLogs                      SmsDeliveryLog[]
-  id              String       @id @default(cuid())
+  smsLogs         SmsDeliveryLog[]
+  id              String           @id @default(cuid())
   name            String
-  domain          String       @unique
-  status          SchoolStatus @default(ACTIVE)
+  domain          String           @unique
+  status          SchoolStatus     @default(ACTIVE)
   schoolLevel     SchoolLevel?
-  logoUrl         String?      @db.Text
+  logoUrl         String?          @db.Text
   county          String?
   contactEmail    String?
   contactPhone    String?
-  timezone        String       @default("Africa/Nairobi")
-  statusChangedAt DateTime     @default(now())
+  timezone        String           @default("Africa/Nairobi")
+  statusChangedAt DateTime         @default(now())
   statusReason    String?
-  createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
 
   users                        User[]
   students                     Student[]
@@ -197,18 +199,18 @@ model SchoolDataRequest {
 }
 
 model User {
-  smsLogsSent                  SmsDeliveryLog[]
-  id        String   @id @default(cuid())
-  email     String   @unique
-  phone     String?
-  password  String
-  name      String
-  role      UserRole
-  isActive  Boolean  @default(true)
-  schoolId  String?
-  school    School?  @relation(fields: [schoolId], references: [id])
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  smsLogsSent SmsDeliveryLog[]
+  id          String           @id @default(cuid())
+  email       String           @unique
+  phone       String?
+  password    String
+  name        String
+  role        UserRole
+  isActive    Boolean          @default(true)
+  schoolId    String?
+  school      School?          @relation(fields: [schoolId], references: [id])
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
 
   mustChangePassword Boolean         @default(false)
   sessionVersion     Int             @default(0)
@@ -310,9 +312,25 @@ model Student {
   learnerCurriculumEnrollments LearnerCurriculumEnrollment[]
   cbcEvidence                  AssessmentEvidence[]
   notifications                Notification[]
+  classHistory                 StudentClassHistory[]
 
   @@unique([schoolId, admissionNo])
   @@index([schoolId])
+  @@index([classId])
+}
+
+/// A class the learner has left. Their present class is Student.classId.
+model StudentClassHistory {
+  id         String   @id @default(cuid())
+  studentId  String
+  student    Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  classId    String
+  class      Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  /// Name of the academic year that was current at the time, if any.
+  duringYear String?
+  leftAt     DateTime @default(now())
+
+  @@index([studentId, leftAt])
   @@index([classId])
 }
 
@@ -354,6 +372,7 @@ model Class {
   updatedAt DateTime @updatedAt
 
   students                   Student[]
+  formerStudents             StudentClassHistory[]
   assessments                Assessment[]
   teachers                   TeacherClass[]
   feeStructures              FeeStructure[]
@@ -1390,18 +1409,18 @@ enum DeliveryMode {
 }
 
 model SmsDeliveryLog {
-  id          String   @id @default(cuid())
-  schoolId    String
-  school      School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  recipient   String
-  message     String   @db.Text
-  messageId   String?
-  status      String   @default("SENT")
-  cost        String?
-  category    String   @default("GENERAL")
-  sentById    String?
-  sentBy      User?    @relation(fields: [sentById], references: [id], onDelete: SetNull)
-  createdAt   DateTime @default(now())
+  id        String   @id @default(cuid())
+  schoolId  String
+  school    School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  recipient String
+  message   String   @db.Text
+  messageId String?
+  status    String   @default("SENT")
+  cost      String?
+  category  String   @default("GENERAL")
+  sentById  String?
+  sentBy    User?    @relation(fields: [sentById], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
 
   @@index([schoolId, createdAt])
   @@index([recipient])

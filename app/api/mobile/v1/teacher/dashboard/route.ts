@@ -1,29 +1,18 @@
-import { NextRequest, NextResponse } from "next/server"
+import { NextRequest } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { verifyMobileAuth } from "@/lib/security/mobileAuth"
+import { authenticateMobile, mobileJson, mobileOptions } from "@/lib/security/mobileAuth"
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization, Accept",
-}
-
-export async function OPTIONS() {
-  return new NextResponse(null, { status: 204, headers: corsHeaders })
-}
+export const OPTIONS = mobileOptions
 
 export async function GET(request: NextRequest) {
-  const authCheck = verifyMobileAuth(request)
+  const authCheck = await authenticateMobile(request, ["TEACHER", "SCHOOL_ADMIN"])
   if (!authCheck.ok) return authCheck.response
 
-  const { userId, role, schoolId } = authCheck.payload
-  if (role !== "TEACHER" && role !== "SCHOOL_ADMIN") {
-    return NextResponse.json({ error: "Teacher access required" }, { status: 403, headers: corsHeaders })
-  }
+  const { userId, schoolId } = authCheck
 
   try {
     const teacherClasses = await prisma.teacherClass.findMany({
-      where: { teacherId: userId },
+      where: { teacherId: userId, class: { schoolId } },
       include: {
         class: {
           include: {
@@ -85,7 +74,7 @@ export async function GET(request: NextRequest) {
     const totalAssessments = classes.reduce((sum, c) => sum + c.assessmentCount, 0)
     const totalSubjects = new Set(teacherClasses.flatMap((tc) => (tc.subject?.name ? [tc.subject.name] : []))).size
 
-    return NextResponse.json(
+    return mobileJson(
       {
         metrics: {
           classesCount: classes.length,
@@ -111,11 +100,10 @@ export async function GET(request: NextRequest) {
             status: recorded >= totalLearners && totalLearners > 0 ? "Complete" : recorded > 0 ? "In Progress" : "Ready",
           }
         }),
-      },
-      { headers: corsHeaders }
+      }
     )
   } catch (error) {
     console.error("Mobile teacher dashboard error:", error)
-    return NextResponse.json({ error: "Unable to load dashboard data" }, { status: 500, headers: corsHeaders })
+    return mobileJson({ error: "Unable to load dashboard data" }, 500)
   }
 }

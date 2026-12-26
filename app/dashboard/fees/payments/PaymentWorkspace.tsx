@@ -1,6 +1,8 @@
 "use client"
 
 import { useMemo, useState } from "react"
+import { useRefresh } from "@/lib/hooks/useRefresh"
+import { outstandingOn } from "@/lib/fees/statement"
 
 type Structure = {
   id: string
@@ -34,6 +36,8 @@ type Payment = {
   feeStructure: { term: string; academicYear: string; totalAmount: number; class: { name: string } }
 }
 
+type StatementLine = { structureId: string; term: string; academicYear: string; charged: number; paid: number; balance: number }
+
 type SchoolInfo = {
   id: string
   name: string
@@ -51,23 +55,30 @@ const METHODS = [
   { id: "ONLINE", label: "Online Payment" },
 ]
 
+const STATUS_LABELS: Record<string, string> = { REFUNDED: "Voided", PENDING: "Pending", FAILED: "Failed" }
+
 export default function PaymentWorkspace({
   school,
   structures,
   students,
-  initialPayments,
+  payments,
+  statements,
+  today,
 }: {
   school: SchoolInfo
   structures: Structure[]
   students: Student[]
-  initialPayments: Payment[]
+  payments: Payment[]
+  statements: Record<string, StatementLine[]>
+  today: string
 }) {
-  const [payments, setPayments] = useState(initialPayments)
+  const { refresh } = useRefresh()
+  const [voiding, setVoiding] = useState("")
   const [form, setForm] = useState({
     feeStructureId: structures[0]?.id || "",
     studentId: "",
     amountPaid: "",
-    paymentDate: new Date().toISOString().slice(0, 10),
+    paymentDate: today,
     paymentMethod: "MOBILE_MONEY",
     status: "COMPLETED",
     transactionId: "",
@@ -83,35 +94,36 @@ export default function PaymentWorkspace({
 
   const selectedStructure = structures.find((item) => item.id === form.feeStructureId)
   const eligibleStudents = useMemo(
-    () => students.filter((student) => student.classId === selectedStructure?.classId),
-    [students, selectedStructure]
+    () => students.filter((student) => selectedStructure && outstandingOn({ lines: statements[student.id] ?? [] }, selectedStructure, student.classId) !== null),
+    [students, selectedStructure, statements]
   )
   const currentStudent = students.find((student) => student.id === form.studentId)
 
-  // Real-time calculation of student balance
+  // The same rule the server applies, so the form never offers a payment the API would refuse.
   const studentBalanceInfo = useMemo(() => {
-    if (!form.studentId || !form.feeStructureId || !selectedStructure) return null
+    if (!currentStudent || !selectedStructure) return null
+    const lines = statements[currentStudent.id] ?? []
+    const remaining = outstandingOn({ lines }, selectedStructure, currentStudent.classId) ?? 0
+    const alreadyPaid = lines.find((line) => line.structureId === selectedStructure.id)?.paid ?? 0
+    return { totalAmount: selectedStructure.totalAmount, alreadyPaid, remaining }
+  }, [statements, selectedStructure, currentStudent])
 
-    const studentPreviousPayments = payments
-      .filter((p) => p.status === "COMPLETED")
-      .filter((p) => {
-        const matchesStudent = p.student?.admissionNo === currentStudent?.admissionNo
-        const matchesTerm =
-          p.feeStructure?.term === selectedStructure.term &&
-          p.feeStructure?.academicYear === selectedStructure.academicYear
-        return matchesStudent && matchesTerm
-      })
-
-    const alreadyPaid = studentPreviousPayments.reduce((sum, p) => sum + p.amountPaid, 0)
-    const totalAmount = selectedStructure.totalAmount
-    const remaining = Math.max(totalAmount - alreadyPaid, 0)
-
-    return {
-      totalAmount,
-      alreadyPaid,
-      remaining,
+  const voidPayment = async (payment: Payment) => {
+    const reason = window.prompt(`Void receipt ${payment.receiptNumber} for ${payment.student.name}? The record is kept and marked as voided. Reason:`)
+    if (!reason?.trim()) return
+    setVoiding(payment.id)
+    setMessage("")
+    try {
+      const response = await fetch(`/api/fees/payments/${payment.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "VOID", reason }) })
+      const result = await response.json().catch(() => ({}))
+      setMessage(response.ok ? `Receipt ${payment.receiptNumber} was voided and the balance restored.` : result.error || "Unable to void payment")
+      if (response.ok) refresh()
+    } catch {
+      setMessage("Unable to void payment. Check your connection and try again.")
+    } finally {
+      setVoiding("")
     }
-  }, [payments, form.studentId, form.feeStructureId, selectedStructure, currentStudent])
+  }
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -136,7 +148,7 @@ export default function PaymentWorkspace({
         ...result.payment,
         paymentDate: result.payment.paymentDate,
       }
-      setPayments((current) => [newPayment, ...current])
+      refresh()
       setForm((current) => ({
         ...current,
         studentId: "",
@@ -408,7 +420,7 @@ export default function PaymentWorkspace({
                 <h2 className="mt-1 text-2xl font-medium tracking-tight text-[#1c1c1e]">Recent Payments</h2>
               </div>
               <span className="miro-pill bg-[#c3faf5] px-3 py-1 text-xs font-semibold text-[#187574]">
-                {filteredPayments.length} payments
+                {filteredPayments.length} of the latest {payments.length}
               </span>
             </div>
 
@@ -456,7 +468,8 @@ export default function PaymentWorkspace({
                         </span>
                       </td>
                       <td className="px-5 py-4 font-mono text-sm font-bold text-[#187574]">
-                        KES {p.amountPaid.toLocaleString()}
+                        <span className={p.status === "COMPLETED" ? "" : "text-[#8e91a0] line-through"}>KES {p.amountPaid.toLocaleString()}</span>
+                        {p.status !== "COMPLETED" && <span className="ml-2 rounded-full bg-[#fff0eb] px-2 py-0.5 text-[10px] font-bold text-[#a35543]">{STATUS_LABELS[p.status] ?? p.status}</span>}
                       </td>
                       <td className="px-5 py-4 text-xs text-[#555a6a]">
                         <span className="font-medium">{p.paymentMethod.replace(/_/g, " ")}</span>
@@ -475,6 +488,11 @@ export default function PaymentWorkspace({
                         >
                           Receipt 🧾
                         </button>
+                        {p.status === "COMPLETED" && (
+                          <button type="button" disabled={voiding === p.id} onClick={() => voidPayment(p)} className="ml-2 rounded-lg px-2 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">
+                            {voiding === p.id ? "Voiding…" : "Void"}
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -538,6 +556,10 @@ export default function PaymentWorkspace({
                     </div>
                   )}
                 </div>
+
+                {activeReceipt.status !== "COMPLETED" && (
+                  <p className="mt-3 rounded-lg border-2 border-red-700 py-1.5 text-center text-sm font-black uppercase tracking-widest text-red-700">{STATUS_LABELS[activeReceipt.status] ?? activeReceipt.status} — not valid as proof of payment</p>
+                )}
 
                 {/* Subheader: Receipt Number & Date */}
                 <div className="mt-3 flex items-center justify-between text-xs border-b border-slate-200 pb-2">

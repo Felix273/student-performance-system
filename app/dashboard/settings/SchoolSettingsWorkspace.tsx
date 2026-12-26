@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
+import { useRefresh } from "@/lib/hooks/useRefresh"
 
 type AcademicPeriod = {
   id: string
@@ -60,7 +60,7 @@ export default function SchoolSettingsWorkspace({
   initialSubjects?: SubjectItem[]
   notificationPref: unknown
 }) {
-  const router = useRouter()
+  const { refresh } = useRefresh()
   const [tab, setTab] = useState<"profile" | "subjects" | "calendar">("profile")
 
   // Profile Form state
@@ -159,7 +159,7 @@ export default function SchoolSettingsWorkspace({
       }
 
       setProfileMsg("School profile and logo updated! Learning areas synchronized to your school structure.")
-      router.refresh()
+      refresh()
     } catch (err: unknown) {
       setProfileErr(err instanceof Error ? err.message : "Error updating school")
     } finally {
@@ -188,7 +188,7 @@ export default function SchoolSettingsWorkspace({
       setYears((prev) => [result.academicYear, ...prev.map((y) => (isCurrent ? { ...y, isCurrent: false } : y))])
       setCalMsg(`Academic year ${yearName} created with CBC Terms.`)
       setShowYearModal(false)
-      router.refresh()
+      refresh()
     } catch (err: unknown) {
       setCalErr(err instanceof Error ? err.message : "Error creating year")
     } finally {
@@ -234,7 +234,7 @@ export default function SchoolSettingsWorkspace({
       setYears((prev) => prev.map((y) => (y.id === editingYear.id ? result.academicYear : y)))
       setCalMsg(`Academic year ${editYearName} and term dates updated successfully.`)
       setEditingYear(null)
-      router.refresh()
+      refresh()
     } catch (err: unknown) {
       setCalErr(err instanceof Error ? err.message : "Error updating year")
     } finally {
@@ -258,7 +258,7 @@ export default function SchoolSettingsWorkspace({
         }))
       )
       setCalMsg("Active academic year updated.")
-      router.refresh()
+      refresh()
     } catch (err: unknown) {
       setCalErr(err instanceof Error ? err.message : "Error activating year")
     }
@@ -279,7 +279,7 @@ export default function SchoolSettingsWorkspace({
       setSubjectMsg(data.message || "Kenya CBC learning areas populated successfully!")
       const updated = await fetch("/api/subjects").then((r) => r.json())
       setSubjects(Array.isArray(updated) ? updated : [])
-      router.refresh()
+      refresh()
     } catch (err: unknown) {
       setSubjectErr(err instanceof Error ? err.message : "Error auto-populating")
     } finally {
@@ -330,7 +330,7 @@ export default function SchoolSettingsWorkspace({
         setSubjectMsg(`Subject "${subName}" added successfully.`)
       }
       setShowSubjectModal(false)
-      router.refresh()
+      refresh()
     } catch (err: unknown) {
       setSubjectErr(err instanceof Error ? err.message : "Failed to save subject")
     } finally {
@@ -349,7 +349,7 @@ export default function SchoolSettingsWorkspace({
       if (!res.ok) throw new Error(data.error || "Failed to delete subject")
       setSubjects((prev) => prev.filter((s) => s.id !== id))
       setSubjectMsg(`Subject "${subTitle}" removed.`)
-      router.refresh()
+      refresh()
     } catch (err: unknown) {
       setSubjectErr(err instanceof Error ? err.message : "Error deleting subject")
     } finally {

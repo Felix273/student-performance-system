@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth-config"
 import { redirect } from "next/navigation"
 import { prisma } from "@/lib/prisma"
+import { localToday } from "@/lib/dates"
 import AttendanceOverviewClient from "./AttendanceOverviewClient"
 
 export const metadata = {
@@ -33,13 +34,12 @@ export default async function AttendancePage() {
     orderBy: { name: "asc" },
   })
 
-  // Normalize today's date to UTC midnight for Prisma lookup
-  const todayString = new Date().toISOString().split("T")[0]
-  const todayDate = new Date(`${todayString}T00:00:00.000Z`)
+  const school = await prisma.school.findUnique({ where: { id: schoolId }, select: { timezone: true } })
+  const todayDate = localToday(school?.timezone)
 
   const todayRecords = await prisma.attendance.findMany({
     where: {
-      student: { schoolId },
+      student: { schoolId, classId: { in: classes.map((item) => item.id) } },
       date: todayDate,
     },
     include: {
@@ -54,7 +54,8 @@ export default async function AttendancePage() {
     },
   })
 
-  const todayFormatted = new Date().toLocaleDateString("en-US", {
+  const todayFormatted = todayDate.toLocaleDateString("en-US", {
+    timeZone: "UTC",
     weekday: "long",
     month: "long",
     day: "numeric",

@@ -270,6 +270,11 @@ test("account recovery, lockout and MFA against a dedicated database", { skip: !
     assert.equal((await prisma.user.findUnique({ where: { id: admin.id } })).failedLoginCount, 0)
     assert.equal((await loadReadinessPeopleCounts([school.id])).get(school.id).adminSignIns, 1)
 
+    // Guesses sent at the same moment are all counted, and a slow one cannot lift the lock.
+    await Promise.all(Array.from({ length: 6 }, () => credentials.verifyCredentials({ email: teacher.email, password: "wrong-password" })))
+    await assert.rejects(credentials.verifyCredentials({ email: teacher.email, password: "correct horse battery staple" }), (error) => error.code === "account_locked")
+    await prisma.user.update({ where: { id: teacher.id }, data: { failedLoginCount: 0, lockedUntil: null } })
+
     activeSession = { user: { id: operator.id, email: operator.email, role: "SUPER_ADMIN", mfaEnabled: true } }
     const statusResponse = await schoolStatusRoute.POST(new Request("http://local/api/schools/status", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: "SUSPENDED", reason: "Testing planned suspension" }) }), { params: Promise.resolve({ id: school.id }) })
     assert.equal(statusResponse.status, 200)

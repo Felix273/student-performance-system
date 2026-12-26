@@ -1,5 +1,7 @@
+import tls from "node:tls"
 import nodemailer from "nodemailer"
 import type { Transporter } from "nodemailer"
+import { runsOnCloudflare } from "@/lib/cloudflare"
 
 interface EmailOptions {
   to: string
@@ -22,6 +24,26 @@ interface EmailOptions {
 // ---------------------------------------------------------------------------
 let _transporter: Transporter | null = null
 
+type SocketCallback = (error: Error | null, socket?: { connection: tls.TLSSocket; secured: true }) => void
+
+/**
+ * Nodemailer looks up the mail server's IP address and connects to that. Cloudflare then checks the
+ * server's certificate against the IP address and refuses, so there we connect by name ourselves.
+ */
+function secureSocket(host: string) {
+  if (!runsOnCloudflare()) return {}
+  return {
+    getSocket: (_options: unknown, callback: SocketCallback) => {
+      const connection = tls.connect({ host, port: 465, servername: host })
+      connection.once("error", callback)
+      connection.once("secureConnect", () => {
+        connection.off("error", callback)
+        callback(null, { connection, secured: true })
+      })
+    },
+  }
+}
+
 /** True only when production has a usable provider, key and sender address. */
 export function isEmailDeliveryConfigured() {
   const provider = process.env.EMAIL_PROVIDER?.trim().toLowerCase()
@@ -39,6 +61,7 @@ async function getTransporter(): Promise<Transporter> {
   if (provider === "resend" && process.env.RESEND_API_KEY?.trim() && process.env.EMAIL_FROM?.trim()) {
     // Resend — recommended for production
     _transporter = nodemailer.createTransport({
+      ...secureSocket("smtp.resend.com"),
       host: "smtp.resend.com",
       port: 465,
       secure: true,
@@ -50,6 +73,7 @@ async function getTransporter(): Promise<Transporter> {
   } else if (provider === "gmail" && process.env.GMAIL_USER?.trim() && process.env.GMAIL_APP_PASSWORD?.trim() && process.env.EMAIL_FROM?.trim()) {
     // Gmail SMTP
     _transporter = nodemailer.createTransport({
+      ...secureSocket("smtp.gmail.com"),
       service: "gmail",
       auth: {
         user: process.env.GMAIL_USER,

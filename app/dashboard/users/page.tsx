@@ -20,16 +20,23 @@ export default async function UsersPage() {
         role: { in: ["TEACHER", "PARENT", "STUDENT"] },
         schoolId,
       },
-      include: {
-        school: true,
+      // Only what the directory shows: these rows are serialised to the browser.
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        role: true,
+        isActive: true,
         teacherClasses: {
-          include: {
+          select: {
+            id: true,
             class: { select: { id: true, name: true, grade: true } },
             subject: { select: { id: true, name: true } },
           },
         },
         children: {
-          include: {
+          select: {
             student: { select: { id: true, name: true } },
           },
         },

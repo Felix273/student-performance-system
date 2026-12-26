@@ -18,6 +18,7 @@ if (testDatabaseUrl && process.env.DATABASE_URL && databaseIdentity(testDatabase
 const request = (url, body) => ({
   url,
   nextUrl: new URL(url),
+  headers: new Headers(),
   json: async () => body,
 })
 
@@ -317,7 +318,9 @@ test("two-school API authorization and publication boundaries", { skip: !testDat
     assert.equal((await routeResponse(await assessmentsRoute.POST(request("http://local/api/assessments", { title: "Admin assessment", type: "QUIZ", maxScore: 10, classId: tenantA.classData.id, subjectId: tenantA.subject.id, date: "2026-10-01" })))).status, 403)
     assert.equal((await routeResponse(await assessmentResultsRoute.POST(request("http://local/api/assessments/" + tenantB.assessment.id + "/results", { results: [{ studentId: tenantB.student.id, score: 5 }] }), { params: Promise.resolve({ id: tenantB.assessment.id }) }))).status, 403)
     assert.equal((await routeResponse(await assessmentResultsRoute.POST(request("http://local/api/assessments/" + tenantA.assessment.id + "/results", { results: [{ studentId: tenantA.student.id, score: 5 }] }), { params: Promise.resolve({ id: tenantA.assessment.id }) }))).status, 403)
-    assert.equal((await routeResponse(await bulkScoresRoute.POST(request("http://local/api/assessments/bulk-scores", { assessmentId: tenantA.assessment.id, scores: [{ admissionNo: tenantA.student.admissionNo, score: 5 }] })))).status, 403)
+    // School admins may import score sheets, but only for their own school, and may not type marks in directly.
+    assert.equal((await routeResponse(await bulkScoresRoute.POST(request("http://local/api/assessments/bulk-scores", { assessmentId: tenantA.assessment.id, scores: [{ admissionNo: tenantA.student.admissionNo, score: 5 }] })))).status, 200)
+    assert.equal((await routeResponse(await bulkScoresRoute.POST(request("http://local/api/assessments/bulk-scores", { assessmentId: tenantB.assessment.id, scores: [{ admissionNo: tenantB.student.admissionNo, score: 5 }] })))).status, 403)
     assert.equal((await routeResponse(await feesRoute.POST(request("http://local/api/fees/structures", { schoolId: tenantB.school.id, classId: tenantB.classData.id, term: "Term 2", academicYear: "2026", tuitionFee: 1, labFee: 0, libraryFee: 0, sportsFee: 0, examFee: 0, otherFees: 0, totalAmount: 1, dueDate: "2026-12-01" })))).status, 404)
     activeSession = sessionFor(tenantA.teacher)
     const teacherSubjects = await routeResponse(await subjectsRoute.GET(request(`http://local/api/subjects?classId=${tenantA.classData.id}`)))

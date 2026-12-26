@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
+import { useRefresh } from "@/lib/hooks/useRefresh"
 
 interface Student {
   id: string
@@ -29,6 +30,7 @@ interface Props {
 
 export default function RecordScoresForm({ assessment, students, existingResults }: Props) {
   const router = useRouter()
+  const { navigate } = useRefresh()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
   const [success, setSuccess] = useState("")
@@ -85,8 +87,7 @@ export default function RecordScoresForm({ assessment, students, existingResults
       setSuccess(`Successfully saved ${results.length} score(s)!`)
       
       setTimeout(() => {
-        router.push("/dashboard/assessments")
-        router.refresh()
+        navigate("/dashboard/assessments")
       }, 1500)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save scores")

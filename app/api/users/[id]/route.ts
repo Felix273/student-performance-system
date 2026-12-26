@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth-config"
 import { prisma } from "@/lib/prisma"
-import bcrypt from "bcryptjs"
+import { hashPassword, passwordProblem } from "@/lib/security/password"
+import { normalizeKenyanPhone } from "@/lib/sms/phoneUtils"
 import { requireRole } from "@/lib/authorization"
+
+const MANAGED_ROLES = ["TEACHER", "PARENT", "STUDENT"] as const
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -15,8 +18,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (!schoolId) return NextResponse.json({ error: "School not assigned" }, { status: 400 })
 
     const targetUser = await prisma.user.findFirst({
-      where: { id, schoolId },
-      include: { teacherClasses: true },
+      // Fellow administrators are managed by the platform, not by each other.
+      where: { id, schoolId, role: { in: [...MANAGED_ROLES] } },
+      select: { id: true, email: true, role: true, studentProfile: { select: { id: true } }, _count: { select: { teacherClasses: true, timetableEntries: true, children: true } } },
     })
 
     if (!targetUser) {
@@ -34,6 +38,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       password?: string
       mustChangePassword?: boolean
       phone?: string | null
+      sessionVersion?: { increment: number }
+      failedLoginCount?: number
+      lockedUntil?: null
     } = {}
 
     if (name && typeof name === "string") {
@@ -56,12 +63,17 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       }
     }
 
-    if (role && ["TEACHER", "PARENT", "STUDENT"].includes(role)) {
+    if (role && role !== targetUser.role && MANAGED_ROLES.includes(role)) {
+      if (targetUser.studentProfile || targetUser._count.teacherClasses || targetUser._count.timetableEntries || targetUser._count.children) {
+        return NextResponse.json({ error: "Remove this account's class, timetable and learner links before changing its role" }, { status: 409 })
+      }
       updateData.role = role
     }
 
     if (phone !== undefined) {
-      updateData.phone = typeof phone === "string" && phone.trim() ? phone.trim() : null
+      const normalized = phone ? normalizeKenyanPhone(String(phone)) : null
+      if (phone && !normalized) return NextResponse.json({ error: "Enter a valid phone number, for example 0712345678" }, { status: 400 })
+      updateData.phone = normalized
     }
 
     if (typeof isActive === "boolean") {
@@ -71,9 +83,21 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       updateData.isActive = isActive
     }
 
-    if (password && typeof password === "string" && password.trim().length >= 6) {
-      updateData.password = await bcrypt.hash(password.trim(), 10)
+    if (password) {
+      const problem = passwordProblem(password, { email: updateData.email ?? targetUser.email })
+      if (problem) return NextResponse.json({ error: `Temporary password: ${problem}` }, { status: 400 })
+      updateData.password = await hashPassword(password)
       updateData.mustChangePassword = true
+      // Whoever knew the old password is signed out, and a locked-out user can get back in.
+      updateData.sessionVersion = { increment: 1 }
+      updateData.failedLoginCount = 0
+      updateData.lockedUntil = null
+    }
+
+    // `classIds` is only the class-teacher list; subject assignments are managed separately.
+    const homeroomIds = Array.isArray(classIds) && targetUser.role === "TEACHER" ? [...new Set(classIds.map(String))] : null
+    if (homeroomIds?.length && (await prisma.class.count({ where: { id: { in: homeroomIds }, schoolId } })) !== homeroomIds.length) {
+      return NextResponse.json({ error: "One or more classes are outside your school" }, { status: 400 })
     }
 
     const updated = await prisma.$transaction(async (tx) => {
@@ -84,20 +108,21 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
           id: true,
           name: true,
           email: true,
+          phone: true,
           role: true,
           isActive: true,
           createdAt: true,
         },
       })
 
-      if (Array.isArray(classIds) && targetUser.role === "TEACHER") {
+      if (homeroomIds) {
         await tx.teacherClass.deleteMany({
           where: { teacherId: id, subjectId: null },
         })
 
-        if (classIds.length > 0) {
+        if (homeroomIds.length > 0) {
           await tx.teacherClass.createMany({
-            data: classIds.map((cId: string) => ({
+            data: homeroomIds.map((cId) => ({
               teacherId: id,
               classId: cId,
               subjectId: null,
@@ -132,7 +157,8 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     }
 
     const targetUser = await prisma.user.findFirst({
-      where: { id, schoolId },
+      where: { id, schoolId, role: { in: [...MANAGED_ROLES] } },
+      select: { id: true },
     })
 
     if (!targetUser) {
@@ -147,6 +173,9 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
 
     return NextResponse.json({ ok: true, message: "User account removed." })
   } catch (error) {
+    if (typeof error === "object" && error && "code" in error && (error.code === "P2003" || error.code === "P2014")) {
+      return NextResponse.json({ error: "This account is part of the assessment audit trail and cannot be deleted. Deactivate it instead." }, { status: 409 })
+    }
     console.error("User deletion error:", error)
     return NextResponse.json({ error: "Unable to remove user account" }, { status: 500 })
   }

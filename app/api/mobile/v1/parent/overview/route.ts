@@ -1,29 +1,20 @@
-import { NextRequest, NextResponse } from "next/server"
+import { NextRequest } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { verifyMobileAuth } from "@/lib/security/mobileAuth"
+import { pickCurrentPeriod } from "@/lib/dates"
+import { loadFeeStatements } from "@/lib/fees/ledger"
+import { authenticateMobile, mobileJson, mobileOptions } from "@/lib/security/mobileAuth"
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization, Accept",
-}
-
-export async function OPTIONS() {
-  return new NextResponse(null, { status: 204, headers: corsHeaders })
-}
+export const OPTIONS = mobileOptions
 
 export async function GET(request: NextRequest) {
-  const authCheck = verifyMobileAuth(request)
+  const authCheck = await authenticateMobile(request, ["PARENT", "SCHOOL_ADMIN"])
   if (!authCheck.ok) return authCheck.response
 
-  const { userId, role } = authCheck.payload
-  if (role !== "PARENT" && role !== "SCHOOL_ADMIN") {
-    return NextResponse.json({ error: "Parent access required" }, { status: 403, headers: corsHeaders })
-  }
+  const { userId, schoolId } = authCheck
 
   try {
     const parentLinks = await prisma.parentStudent.findMany({
-      where: { parentId: userId },
+      where: { parentId: userId, student: { schoolId } },
       include: {
         student: {
           include: {
@@ -63,31 +54,23 @@ export async function GET(request: NextRequest) {
     })
 
     if (parentLinks.length === 0) {
-      return NextResponse.json({ children: [] }, { headers: corsHeaders })
+      return mobileJson({ children: [] })
     }
 
-    // Get active fee structures for each child's class
-    const classIds = Array.from(new Set(parentLinks.map((l) => l.student.classId)))
-    const feeStructures = await prisma.feeStructure.findMany({
-      where: { classId: { in: classIds } },
-      orderBy: { createdAt: "desc" },
-    })
-    const feeMap = new Map(feeStructures.map((fs) => [fs.classId, fs]))
+    const now = new Date()
+    const statements = await loadFeeStatements(schoolId, { id: { in: parentLinks.map((link) => link.studentId) } }, now)
 
     // Get current active academic period for report card links
-    const schoolId = parentLinks[0].student.schoolId
-    const currentPeriod = await prisma.academicPeriod.findFirst({
+    const periods = await prisma.academicPeriod.findMany({
       where: { academicYear: { schoolId, isCurrent: true } },
-      select: { id: true, name: true, academicYear: { select: { name: true } } },
+      select: { id: true, name: true, startsOn: true, endsOn: true, academicYear: { select: { name: true } } },
       orderBy: { sequence: "asc" },
     })
+    const currentPeriod = pickCurrentPeriod(periods, now)
 
     const children = parentLinks.map(({ student }) => {
-      const feeStructure = feeMap.get(student.classId)
-      const totalBilled = feeStructure?.totalAmount || 0
-      const totalPaid = student.feePayments.reduce((sum, p) => sum + p.amountPaid, 0)
-      const feeBalance = Math.max(0, totalBilled - totalPaid)
-      const isFeeCleared = totalBilled > 0 && feeBalance === 0
+      const statement = statements.get(student.id)
+      const focus = statement?.lines.find((line) => line.balance > 0) ?? statement?.lines.at(-1)
 
       return {
         id: student.id,
@@ -101,12 +84,14 @@ export async function GET(request: NextRequest) {
         reportCardPeriodId: currentPeriod?.id || null,
         reportCardPeriodName: currentPeriod ? `${currentPeriod.academicYear.name} · ${currentPeriod.name}` : null,
         finance: {
-          totalBilled,
-          totalPaid,
-          balance: feeBalance,
-          isCleared: isFeeCleared,
-          dueDate: feeStructure?.dueDate ? feeStructure.dueDate.toISOString() : null,
-          termName: feeStructure ? `${feeStructure.academicYear} ${feeStructure.term}` : "Current Term",
+          totalBilled: statement?.charged ?? 0,
+          totalPaid: statement?.paid ?? 0,
+          balance: statement?.balance ?? 0,
+          overdue: statement?.overdue ?? 0,
+          isCleared: Boolean(statement?.lines.length) && statement?.balance === 0,
+          dueDate: focus?.dueDate.toISOString() ?? null,
+          termName: focus ? `${focus.academicYear} ${focus.term}` : "Current Term",
+          terms: (statement?.lines ?? []).map((line) => ({ ...line, dueDate: line.dueDate.toISOString() })),
           recentPayments: student.feePayments.map((p) => ({
             id: p.id,
             amount: p.amountPaid,
@@ -131,9 +116,9 @@ export async function GET(request: NextRequest) {
       }
     })
 
-    return NextResponse.json({ children }, { headers: corsHeaders })
+    return mobileJson({ children })
   } catch (error) {
     console.error("Mobile parent overview error:", error)
-    return NextResponse.json({ error: "Unable to load parent overview" }, { status: 500, headers: corsHeaders })
+    return mobileJson({ error: "Unable to load parent overview" }, 500)
   }
 }
