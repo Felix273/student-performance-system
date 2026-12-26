@@ -6,20 +6,28 @@ const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined
 }
 
+function createClient(connectionString: string | undefined, max?: number): PrismaClient {
+  return new PrismaClient({
+    adapter: new PrismaPg({ connectionString, max }),
+    log: process.env.NODE_ENV === 'development'
+      ? ['query', 'error', 'warn']
+      : ['error'],
+  })
+}
+
 /**
- * Workers may not use a database connection outside the request that opened it, so each request
- * gets its own client, created on first use and dropped with the request.
+ * Cloudflare only allows a database connection to be used by the Durable Object (or, without one,
+ * the single request) that opened it. Both are identified by `ctx`, so each gets its own client.
  */
-function perRequestClient(): PrismaClient {
+function clientPerContext(): PrismaClient {
   const clients = new WeakMap<object, PrismaClient>()
   const current = () => {
     const context = cloudflareContext()
     if (!context) throw new Error('The database is only available while handling a request')
     let client = clients.get(context.ctx)
     if (!client) {
-      const connectionString = context.env.HYPERDRIVE?.connectionString ?? process.env.DATABASE_URL
-      // A Worker request may hold six connections open at once; leave room for email and SMS.
-      client = new PrismaClient({ adapter: new PrismaPg({ connectionString, max: 4 }), log: ['error'] })
+      // Six connections may be opening at once; leave room for email and SMS.
+      client = createClient(process.env.DATABASE_URL, 4)
       clients.set(context.ctx, client)
     }
     return client
@@ -33,15 +41,7 @@ function perRequestClient(): PrismaClient {
   })
 }
 
-function sharedClient(): PrismaClient {
-  return new PrismaClient({
-    log: process.env.NODE_ENV === 'development'
-      ? ['query', 'error', 'warn']
-      : ['error'],
-  })
-}
-
-export const prisma = globalForPrisma.prisma ?? (runsOnCloudflare() ? perRequestClient() : sharedClient())
+export const prisma = globalForPrisma.prisma ?? (runsOnCloudflare() ? clientPerContext() : createClient(process.env.DATABASE_URL))
 
 if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = prisma
 

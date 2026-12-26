@@ -3,18 +3,26 @@
 The app runs on Cloudflare Workers through [OpenNext](https://opennext.js.org/cloudflare). The PostgreSQL database stays where it is.
 Vercel keeps working from the same code, so you can test Cloudflare first and switch schools over afterwards.
 
-## Read this first: results of a real trial
+## How it fits the free plan
 
-Tried on 26 December 2026 with a copy of the live database.
+A plain Worker on the free plan may use only 10 ms of processing per request, and signing in needs over 300 ms. So `cloudflare/worker.mjs` runs the whole app inside one **Durable Object**, which has a far larger allowance on the same plan.
 
-- **The free plan is not reliable enough.** At the pace of one to three people, about 1 page in 6 and 1 login in 9 failed with "Error 1102: Worker exceeded resource limits".
-- **One change is needed before any real use**, on any plan. Prisma's default engine leaves requests hanging when visitors overlap ("Error 1101"). With the change below there were no hangs in 310 requests, and all tests passed. It is not switched on because it also changes how the Vercel site talks to its database.
-  1. In `prisma/schema.prisma`, add `engineType = "client"` to `generator client`.
-  2. In `lib/prisma.ts`, give the client in `sharedClient()` an adapter: `adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),`
+Tried on 26 December 2026 on the free plan with a copy of the live database, in real browsers at human pace:
+
+| Setup | Logins | Pages |
+|---|---|---|
+| Plain Worker, 1 to 3 people | 8 of 9 | 24 of 29 |
+| Durable Object, 3 to 8 people at once | 44 of 44 | 112 of 112 |
+
+Good to know:
+
+- All schools share one object, which does one piece of processing at a time. It suits a few logins per second, not hundreds of people signing in within the same minute.
+- The free plan has daily limits (100,000 requests). Past them the site stops until 00:00 UTC (3 a.m. in Kenya). **Workers & Pages → the Worker → Metrics** shows the use.
+- Do not rename `SchoolApp` or remove its entry under `migrations` in `wrangler.jsonc`.
 
 ## Before you start
 
-- **Workers Paid plan.** The free plan allows 10 ms of processing per request, which password checks and PDF reports exceed.
+- **A Cloudflare account.** The free plan is enough; see above.
 - **The production values of your Vercel environment variables**, from Vercel → Project → Settings → Environment Variables.
 - **An up-to-date database.** Back it up, then run `npm run db:deploy` against it.
 
@@ -62,16 +70,6 @@ If something fails, **Workers → Logs** shows the error.
 2. In the Worker, open **Settings → Domains & Routes** and add your domain.
 3. Change `NEXTAUTH_URL` to that domain.
 4. Keep the Vercel project for a week or two. To go back, point the domain at Vercel again.
-
-## Optional: faster database connections
-
-Hyperdrive keeps database connections open near the database. **Create it with caching disabled**, or fee balances and "sign out everywhere" can be out of date for a minute:
-
-```bash
-npx wrangler hyperdrive create studentos-db --caching-disabled --connection-string="<direct database URL>"
-```
-
-Then add the printed id to `wrangler.jsonc` as shown in the comment there. The app uses it automatically.
 
 ## Trying it on your own computer
 

@@ -4,7 +4,6 @@
  */
 type CloudflareContext = {
   env: {
-    HYPERDRIVE?: { connectionString: string }
     CF_VERSION_METADATA?: { id: string; tag?: string }
   }
   ctx: object
