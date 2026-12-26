@@ -3,6 +3,15 @@
 The app runs on Cloudflare Workers through [OpenNext](https://opennext.js.org/cloudflare). The PostgreSQL database stays where it is.
 Vercel keeps working from the same code, so you can test Cloudflare first and switch schools over afterwards.
 
+## Read this first: results of a real trial
+
+Tried on 26 December 2026 with a copy of the live database.
+
+- **The free plan is not reliable enough.** At the pace of one to three people, about 1 page in 6 and 1 login in 9 failed with "Error 1102: Worker exceeded resource limits".
+- **One change is needed before any real use**, on any plan. Prisma's default engine leaves requests hanging when visitors overlap ("Error 1101"). With the change below there were no hangs in 310 requests, and all tests passed. It is not switched on because it also changes how the Vercel site talks to its database.
+  1. In `prisma/schema.prisma`, add `engineType = "client"` to `generator client`.
+  2. In `lib/prisma.ts`, give the client in `sharedClient()` an adapter: `adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),`
+
 ## Before you start
 
 - **Workers Paid plan.** The free plan allows 10 ms of processing per request, which password checks and PDF reports exceed.
